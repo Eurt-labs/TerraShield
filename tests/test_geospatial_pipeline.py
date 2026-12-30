@@ -102,8 +102,9 @@ def test_stac_search_mocks_pagination_429_retry_and_ssrf():
 
     fake_items = [
         _make_fake_stac_item("S2-CLOUDY", "2026-11-10T05:10:00Z", 18.0, offset=-0.1),
-        _make_fake_stac_item("S2-CLEAR", "2026-11-15T05:10:00Z", 2.0, offset=0.0),
+        _make_fake_stac_item("S2-CLEAR", "2026-11-15T05:10:00Z", 2.0, offset=-0.1),
     ]
+    fake_items[1].to_dict.return_value["properties"]["earthsearch:boa_offset_applied"] = True
 
     mock_resp_429 = MagicMock(status_code=429, text="rate limited")
     mock_search = MagicMock()
@@ -269,7 +270,7 @@ def test_radiometric_compatibility_multi_scene_composite_and_cog_io(tmp_path: Pa
 
 def test_offline_demo_all_three_sites_persistence_and_hard_negatives(tmp_path: Path):
     prov = LocalManifestProvider(DEMO_MANIFEST)
-    assert len(prov.sites) == 3
+    assert sum(s["data_origin"] == "synthetic_demo" for s in prov.sites) == 3
 
     # 1. Toy grid window read + exact 0.16 ha check
     toy = prov.get_site("toy-grid-demo")

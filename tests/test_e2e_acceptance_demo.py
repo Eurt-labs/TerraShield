@@ -55,7 +55,7 @@ def test_full_10_step_offline_acceptance_demo_and_tamper_cli(tmp_path: Path):
 
         ready = client.get("/ready").json()
         assert ready["status"] == "ready"
-        assert ready["demo_sites_count"] == 3
+        assert ready["demo_sites_count"] == 4
         assert ready["rules_loaded"] == 11
         assert "002_backend_security_sqlite" in ready["migrations_applied"]
 
@@ -66,6 +66,8 @@ def test_full_10_step_offline_acceptance_demo_and_tamper_cli(tmp_path: Path):
         assert pub["llm_enabled"] is False
 
         sites = {s["site_id"]: s for s in client.get("/api/v1/demo/sites").json()}
+        public = sites.pop("singrauli-s2")
+        assert public["data_origin"] == "observed_public"
         assert set(sites) == {
             "toy-grid-demo",
             "synth-forest-persistence-demo",

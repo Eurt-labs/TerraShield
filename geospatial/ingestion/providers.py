@@ -472,11 +472,16 @@ class EarthSearchSTACProvider(SatelliteProvider):
                 href = asset.get("href", "")
                 validate_allowlisted_url(href, self.allowed_hosts)
                 scale, offset, nodata = extract_band_scaling(asset)
+                # The legacy Earth Search COGs can already include the BOA correction
+                # even when raster:bands retains the original product offset.
+                corrected = props.get("earthsearch:boa_offset_applied") is True and band != "SCL"
                 assets_out[band] = {
                     "href": href,
                     "asset_key": asset_key,
                     "scale": scale,
-                    "offset": offset,
+                    "offset": 0.0 if corrected else offset,
+                    "catalog_offset": offset,
+                    "boa_offset_applied": corrected,
                     "nodata": nodata,
                     "native_resolution_m": default_res,
                     "media_type": asset.get("type", "image/tiff; application=geotiff"),
@@ -600,6 +605,8 @@ class EarthSearchSTACProvider(SatelliteProvider):
         desc = self._items_cache.get(scene_id)
         if not desc:
             raise KeyError(f"Scene {scene_id} must be searched before caching.")
+        if any(desc["assets"][band].get("boa_offset_applied") for band in required_bands):
+            pipeline_version += "-boa-precorrected"
         cache_key = compute_cache_key(
             item_id=scene_id,
             aoi_geojson=aoi_geojson,

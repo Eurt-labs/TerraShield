@@ -1,0 +1,387 @@
+{
+  "site": {
+    "site_id": "singrauli-s2",
+    "label": "Singrauli, India \u00b7 Sentinel-2 L2A",
+    "region": "Singrauli coalfield, India",
+    "data_origin": "observed_public",
+    "description": "Contains modified Copernicus Sentinel data 2019 and 2026. Vegetation loss is a screening signal. Prior forest cover and persistence are unverified.",
+    "bbox": [
+      82.565,
+      24.085,
+      82.66,
+      24.175
+    ],
+    "aoi_geojson": {
+      "type": "Polygon",
+      "coordinates": [
+        [
+          [
+            82.66,
+            24.085
+          ],
+          [
+            82.66,
+            24.175
+          ],
+          [
+            82.565,
+            24.175
+          ],
+          [
+            82.565,
+            24.085
+          ],
+          [
+            82.66,
+            24.085
+          ]
+        ]
+      ]
+    },
+    "boundary_note": "Permit boundaries unavailable. Authorization is unknown.",
+    "cached_scene_ids": [
+      "S2A_44QPM_20191127_1_L2A",
+      "S2B_44QPM_20261125_0_L2A"
+    ],
+    "recommended_before": {
+      "start": "2019-11-27",
+      "end": "2019-11-27"
+    },
+    "recommended_after": {
+      "start": "2026-11-25",
+      "end": "2026-11-25"
+    }
+  },
+  "scenes": [
+    {
+      "acquired_at": "2019-11-27T05:12:11.783000Z",
+      "aoi_sha256": "1745b0962edf6a5fe41e237a2eef72b83834f226b157b84f01e1f8008a8609ce",
+      "assets": {
+        "B02": {
+          "bytes": 775279,
+          "local_path": "singrauli/S2A_44QPM_20191127_1_L2A_B02.tif",
+          "native_resolution_m": 10,
+          "nodata": null,
+          "offset": 0.0,
+          "scale": 1.0,
+          "sha256": "6cc05f369e6a87da6a3518ed4402c44771a54ca8a56ad8adb0c3bb506ece9050",
+          "source_scale": 0.0001,
+          "source_offset": 0.0,
+          "catalog_offset": -0.1,
+          "boa_offset_applied": true,
+          "source_href": "https://sentinel-cogs.s3.us-west-2.amazonaws.com/sentinel-s2-l2a-cogs/44/Q/PM/2019/11/S2A_44QPM_20191127_1_L2A/B02.tif"
+        },
+        "B03": {
+          "bytes": 783315,
+          "local_path": "singrauli/S2A_44QPM_20191127_1_L2A_B03.tif",
+          "native_resolution_m": 10,
+          "nodata": null,
+          "offset": 0.0,
+          "scale": 1.0,
+          "sha256": "c2d12548e5667ad33ed3644ef351ef9b33eb8e0eed8ac36e14387dd4e3235394",
+          "source_scale": 0.0001,
+          "source_offset": 0.0,
+          "catalog_offset": -0.1,
+          "boa_offset_applied": true,
+          "source_href": "https://sentinel-cogs.s3.us-west-2.amazonaws.com/sentinel-s2-l2a-cogs/44/Q/PM/2019/11/S2A_44QPM_20191127_1_L2A/B03.tif"
+        },
+        "B04": {
+          "bytes": 799497,
+          "local_path": "singrauli/S2A_44QPM_20191127_1_L2A_B04.tif",
+          "native_resolution_m": 10,
+          "nodata": null,
+          "offset": 0.0,
+          "scale": 1.0,
+          "sha256": "6fd3539ebf3490b922754dede1d1221b4cd8a3af878892787bd0bc42b0b3b914",
+          "source_scale": 0.0001,
+          "source_offset": 0.0,
+          "catalog_offset": -0.1,
+          "boa_offset_applied": true,
+          "source_href": "https://sentinel-cogs.s3.us-west-2.amazonaws.com/sentinel-s2-l2a-cogs/44/Q/PM/2019/11/S2A_44QPM_20191127_1_L2A/B04.tif"
+        },
+        "B08": {
+          "bytes": 792465,
+          "local_path": "singrauli/S2A_44QPM_20191127_1_L2A_B08.tif",
+          "native_resolution_m": 10,
+          "nodata": null,
+          "offset": 0.0,
+          "scale": 1.0,
+          "sha256": "b0f21aa94f86f48709d85cd4d04892099750f5d87bd7dd768d7dbdd47c62b9ac",
+          "source_scale": 0.0001,
+          "source_offset": 0.0,
+          "catalog_offset": -0.1,
+          "boa_offset_applied": true,
+          "source_href": "https://sentinel-cogs.s3.us-west-2.amazonaws.com/sentinel-s2-l2a-cogs/44/Q/PM/2019/11/S2A_44QPM_20191127_1_L2A/B08.tif"
+        },
+        "B11": {
+          "bytes": 555535,
+          "local_path": "singrauli/S2A_44QPM_20191127_1_L2A_B11.tif",
+          "native_resolution_m": 20,
+          "nodata": null,
+          "offset": 0.0,
+          "scale": 1.0,
+          "sha256": "801abae8d41488116a7ebe090669969ce97e873edaf5f526ae0ecf30bdd06539",
+          "source_scale": 0.0001,
+          "source_offset": 0.0,
+          "catalog_offset": -0.1,
+          "boa_offset_applied": true,
+          "source_href": "https://sentinel-cogs.s3.us-west-2.amazonaws.com/sentinel-s2-l2a-cogs/44/Q/PM/2019/11/S2A_44QPM_20191127_1_L2A/B11.tif"
+        },
+        "B12": {
+          "bytes": 540661,
+          "local_path": "singrauli/S2A_44QPM_20191127_1_L2A_B12.tif",
+          "native_resolution_m": 20,
+          "nodata": null,
+          "offset": 0.0,
+          "scale": 1.0,
+          "sha256": "1db7de905a9f6c1fc517c19f027e8099e9ac20c3a04fd34acef28ab2bf9af027",
+          "source_scale": 0.0001,
+          "source_offset": 0.0,
+          "catalog_offset": -0.1,
+          "boa_offset_applied": true,
+          "source_href": "https://sentinel-cogs.s3.us-west-2.amazonaws.com/sentinel-s2-l2a-cogs/44/Q/PM/2019/11/S2A_44QPM_20191127_1_L2A/B12.tif"
+        },
+        "SCL": {
+          "bytes": 12619,
+          "local_path": "singrauli/S2A_44QPM_20191127_1_L2A_SCL.tif",
+          "native_resolution_m": 20,
+          "nodata": 0,
+          "offset": 0.0,
+          "scale": 1.0,
+          "sha256": "357fdc08680aec6268af9fd31557f354cc4d2a6420427df882d5ba565c625f3a",
+          "source_scale": 1.0,
+          "source_offset": 0.0,
+          "catalog_offset": 0.0,
+          "boa_offset_applied": false,
+          "source_href": "https://sentinel-cogs.s3.us-west-2.amazonaws.com/sentinel-s2-l2a-cogs/44/Q/PM/2019/11/S2A_44QPM_20191127_1_L2A/SCL.tif"
+        }
+      },
+      "bbox": [
+        82.565,
+        24.085,
+        82.66,
+        24.175
+      ],
+      "cache_key": "0ccb66c32c4717ef90a08d61",
+      "cached_at": "2026-12-30T17:28:30.581269Z",
+      "cloud_cover_percent": 0.001821,
+      "collection": "sentinel-2-l2a",
+      "data_origin": "observed_public",
+      "epsg": 32644,
+      "geometry": {
+        "type": "Polygon",
+        "coordinates": [
+          [
+            [
+              82.66,
+              24.085
+            ],
+            [
+              82.66,
+              24.175
+            ],
+            [
+              82.565,
+              24.175
+            ],
+            [
+              82.565,
+              24.085
+            ],
+            [
+              82.66,
+              24.085
+            ]
+          ]
+        ]
+      },
+      "item_id": "S2A_44QPM_20191127_1_L2A",
+      "license": "Copernicus Sentinel Data Terms (open public access)",
+      "pipeline_version": "baseline-v1-boa-precorrected",
+      "processing_baseline": "05.00",
+      "processing_level": "L2A",
+      "provider": "earth_search_stac",
+      "resolution_m": 20.0,
+      "cache_state": "cached_local",
+      "retrieved_at": "2026-12-30T17:28:30.581269Z",
+      "native_resolution_m": {
+        "B02": 10,
+        "B03": 10,
+        "B04": 10,
+        "B08": 10,
+        "B11": 20,
+        "B12": 20,
+        "SCL": 20
+      },
+      "notes": [
+        "Contains modified Copernicus Sentinel data 2019 and 2026. Vegetation loss is a screening signal. Prior forest cover and persistence are unverified.",
+        "Clipped to study area. Cached bands contain scaled reflectance."
+      ]
+    },
+    {
+      "acquired_at": "2026-11-25T05:12:14.385000Z",
+      "aoi_sha256": "1745b0962edf6a5fe41e237a2eef72b83834f226b157b84f01e1f8008a8609ce",
+      "assets": {
+        "B02": {
+          "bytes": 774661,
+          "local_path": "singrauli/S2B_44QPM_20261125_0_L2A_B02.tif",
+          "native_resolution_m": 10,
+          "nodata": null,
+          "offset": 0.0,
+          "scale": 1.0,
+          "sha256": "ab066e6e8de9678622e3a0f44b872438dd7d8337e467fa2882252ff4be35d88d",
+          "source_scale": 0.0001,
+          "source_offset": 0.0,
+          "catalog_offset": -0.1,
+          "boa_offset_applied": true,
+          "source_href": "https://sentinel-cogs.s3.us-west-2.amazonaws.com/sentinel-s2-l2a-cogs/44/Q/PM/2026/11/S2B_44QPM_20261125_0_L2A/B02.tif"
+        },
+        "B03": {
+          "bytes": 781735,
+          "local_path": "singrauli/S2B_44QPM_20261125_0_L2A_B03.tif",
+          "native_resolution_m": 10,
+          "nodata": null,
+          "offset": 0.0,
+          "scale": 1.0,
+          "sha256": "340d29e46ddb720b862c19658cb922daeb33026bd8ed8f7731be35696594276d",
+          "source_scale": 0.0001,
+          "source_offset": 0.0,
+          "catalog_offset": -0.1,
+          "boa_offset_applied": true,
+          "source_href": "https://sentinel-cogs.s3.us-west-2.amazonaws.com/sentinel-s2-l2a-cogs/44/Q/PM/2026/11/S2B_44QPM_20261125_0_L2A/B03.tif"
+        },
+        "B04": {
+          "bytes": 797073,
+          "local_path": "singrauli/S2B_44QPM_20261125_0_L2A_B04.tif",
+          "native_resolution_m": 10,
+          "nodata": null,
+          "offset": 0.0,
+          "scale": 1.0,
+          "sha256": "00ed7e448b822dd49e34c0209c7261411a0956b16b6e30cfcc9441f204bbb677",
+          "source_scale": 0.0001,
+          "source_offset": 0.0,
+          "catalog_offset": -0.1,
+          "boa_offset_applied": true,
+          "source_href": "https://sentinel-cogs.s3.us-west-2.amazonaws.com/sentinel-s2-l2a-cogs/44/Q/PM/2026/11/S2B_44QPM_20261125_0_L2A/B04.tif"
+        },
+        "B08": {
+          "bytes": 793465,
+          "local_path": "singrauli/S2B_44QPM_20261125_0_L2A_B08.tif",
+          "native_resolution_m": 10,
+          "nodata": null,
+          "offset": 0.0,
+          "scale": 1.0,
+          "sha256": "77e4b636012caf2a6ff81d2709f415ad7527e03823c77d9cd07d2e76d7bf630f",
+          "source_scale": 0.0001,
+          "source_offset": 0.0,
+          "catalog_offset": -0.1,
+          "boa_offset_applied": true,
+          "source_href": "https://sentinel-cogs.s3.us-west-2.amazonaws.com/sentinel-s2-l2a-cogs/44/Q/PM/2026/11/S2B_44QPM_20261125_0_L2A/B08.tif"
+        },
+        "B11": {
+          "bytes": 542663,
+          "local_path": "singrauli/S2B_44QPM_20261125_0_L2A_B11.tif",
+          "native_resolution_m": 20,
+          "nodata": null,
+          "offset": 0.0,
+          "scale": 1.0,
+          "sha256": "fceb687a2e9dddfdc2394e15e86c4394c1ca395e0c8b25aba18ae4dc3751d926",
+          "source_scale": 0.0001,
+          "source_offset": 0.0,
+          "catalog_offset": -0.1,
+          "boa_offset_applied": true,
+          "source_href": "https://sentinel-cogs.s3.us-west-2.amazonaws.com/sentinel-s2-l2a-cogs/44/Q/PM/2026/11/S2B_44QPM_20261125_0_L2A/B11.tif"
+        },
+        "B12": {
+          "bytes": 519125,
+          "local_path": "singrauli/S2B_44QPM_20261125_0_L2A_B12.tif",
+          "native_resolution_m": 20,
+          "nodata": null,
+          "offset": 0.0,
+          "scale": 1.0,
+          "sha256": "0137a0106ed267868dd87814d920b00613c8e4faca5351d4839ca6eef3bf3d32",
+          "source_scale": 0.0001,
+          "source_offset": 0.0,
+          "catalog_offset": -0.1,
+          "boa_offset_applied": true,
+          "source_href": "https://sentinel-cogs.s3.us-west-2.amazonaws.com/sentinel-s2-l2a-cogs/44/Q/PM/2026/11/S2B_44QPM_20261125_0_L2A/B12.tif"
+        },
+        "SCL": {
+          "bytes": 15475,
+          "local_path": "singrauli/S2B_44QPM_20261125_0_L2A_SCL.tif",
+          "native_resolution_m": 20,
+          "nodata": 0,
+          "offset": 0.0,
+          "scale": 1.0,
+          "sha256": "262704a0a63a44ae311e0a78e88668e298f18976ae081080d06b20aceb080f47",
+          "source_scale": 1.0,
+          "source_offset": 0.0,
+          "catalog_offset": 0.0,
+          "boa_offset_applied": false,
+          "source_href": "https://sentinel-cogs.s3.us-west-2.amazonaws.com/sentinel-s2-l2a-cogs/44/Q/PM/2026/11/S2B_44QPM_20261125_0_L2A/SCL.tif"
+        }
+      },
+      "bbox": [
+        82.565,
+        24.085,
+        82.66,
+        24.175
+      ],
+      "cache_key": "a262248ce1717a6aacf1199b",
+      "cached_at": "2026-12-30T17:29:03.159888Z",
+      "cloud_cover_percent": 0.064024,
+      "collection": "sentinel-2-l2a",
+      "data_origin": "observed_public",
+      "epsg": 32644,
+      "geometry": {
+        "type": "Polygon",
+        "coordinates": [
+          [
+            [
+              82.66,
+              24.085
+            ],
+            [
+              82.66,
+              24.175
+            ],
+            [
+              82.565,
+              24.175
+            ],
+            [
+              82.565,
+              24.085
+            ],
+            [
+              82.66,
+              24.085
+            ]
+          ]
+        ]
+      },
+      "item_id": "S2B_44QPM_20261125_0_L2A",
+      "license": "Copernicus Sentinel Data Terms (open public access)",
+      "pipeline_version": "baseline-v1-boa-precorrected",
+      "processing_baseline": "05.13",
+      "processing_level": "L2A",
+      "provider": "earth_search_stac",
+      "resolution_m": 20.0,
+      "cache_state": "cached_local",
+      "retrieved_at": "2026-12-30T17:29:03.159888Z",
+      "native_resolution_m": {
+        "B02": 10,
+        "B03": 10,
+        "B04": 10,
+        "B08": 10,
+        "B11": 20,
+        "B12": 20,
+        "SCL": 20
+      },
+      "notes": [
+        "Contains modified Copernicus Sentinel data 2019 and 2026. Vegetation loss is a screening signal. Prior forest cover and persistence are unverified.",
+        "Clipped to study area. Cached bands contain scaled reflectance."
+      ]
+    }
+  ]
+}

@@ -457,17 +457,19 @@ def main() -> None:
     manifest = {
         "schema_version": "1.1",
         "generated_by": "scripts/seed_demo.py",
-        "warning": (
-            "Contains SYNTHETIC demonstration fixtures only. No real satellite observations "
-            "or real operator boundaries are bundled here."
-        ),
+        "warning": "Check data_origin for each site. Synthetic boundaries have no legal authority.",
         "sites": [toy_site, forest_site, neg_site],
         "scenes": toy_scenes + forest_scenes + neg_scenes,
     }
+    catalog = DEMO_DIR / "singrauli" / "catalog.json"
+    if catalog.exists():
+        public = json.loads(catalog.read_text(encoding="utf-8"))
+        manifest["sites"].insert(0, public["site"])
+        manifest["scenes"].extend(public["scenes"])
     DEMO_DIR.mkdir(parents=True, exist_ok=True)
     out = DEMO_DIR / "manifest.json"
     out.write_text(json.dumps(manifest, indent=2) + "\n", encoding="utf-8")
-    print(f"Wrote synthetic offline demo manifest: {out}")
+    print(f"Wrote offline demo manifest: {out}")
     print(f"  Sites: {len(manifest['sites'])}, Scenes: {len(manifest['scenes'])}")
 
 

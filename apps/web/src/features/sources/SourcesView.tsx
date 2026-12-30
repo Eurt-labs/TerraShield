@@ -38,8 +38,8 @@ export function SourcesView({
               {config?.ml_status.active_model ?? "spectral-baseline-screen (baseline-v1)"}
             </span>
             . Real-world precision, recall, F1, IoU, and calibration metrics are{" "}
-            <strong>not yet evaluated (null)</strong>. Bundled fixtures under{" "}
-            <span className="mono">data/demo/</span> are strictly <strong>synthetic_demo</strong>.
+            <strong>not yet evaluated (null)</strong>. Singrauli contains modified Copernicus
+            Sentinel data 2019 and 2026. The other three sites are synthetic fixtures.
           </p>
         </div>
 

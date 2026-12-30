@@ -12,6 +12,17 @@
 > `synth-hard-negative-demo`) are **synthetic demonstration data** (`synthetic_demo`)
 > — NOT real satellite imagery.
 
+## Singrauli satellite comparison
+
+Select **Singrauli, India · Sentinel-2 L2A** on Overview. Toggle **Before** and **After**
+to compare 27 November 2019 with 25 November 2026. Choose **New Analysis**, keep the
+cached imagery provider and preset dates, and run the analysis as Analyst. Open the resulting
+case for the swipe comparison and change mask. The exposed-surface screen flags candidates
+for human review. Site permissions and independent accuracy measurements are unavailable.
+
+Contains modified Copernicus Sentinel data 2019 and 2026. The [data card](docs/data-card.md)
+records acquisition, scaling and quality details. Both clips work offline.
+
 ## P0 Capabilities vs. Planned Enhancements
 
 | Area | Status | Notes |

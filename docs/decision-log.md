@@ -46,3 +46,11 @@ submits it to the worker pool.
 The cancellation endpoint commits the terminal state before signalling the worker. The runner
 registers callbacks and cancels futures outside its lock because both operations can invoke the
 callback synchronously. Worker updates preserve the persisted cancelled state.
+
+## ADR-010 — Singrauli offline imagery
+
+The local manifest lists the public Singrauli clips separately from synthetic fixtures.
+Each date has a single acquisition on the same 20 m UTM grid. The overview uses georeferenced
+PNG previews so viewing the dates requires no analysis job. The analysis reads the clipped
+GeoTIFFs and generates its own previews and masks. The importer records the catalog offset
+and respects Earth Search's applied-offset flag when scaling the source pixels.

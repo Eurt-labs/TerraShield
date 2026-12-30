@@ -11,9 +11,14 @@ governed by their own licenses and terms.
 - **Frontend:** React, React DOM, TypeScript, Vite, MapLibre GL JS, Recharts, Vitest,
   Testing Library.
 
-## Referenced Public Data & Catalogs (Not Bundled in P0 Demo)
-- **Copernicus Sentinel-2 L2A via Element 84 Earth Search STAC** — Copernicus Sentinel
-  data terms (open access with attribution).
+## Singrauli imagery
+
+Contains modified Copernicus Sentinel data 2019 and 2026. Sentinel-2 Cloud-Optimized
+GeoTIFFs accessed 30 December 2026 through Element 84 Earth Search. TerraShield clips,
+resamples, masks and renders the imagery for comparison. See the [AWS registry and
+Copernicus terms](https://registry.opendata.aws/sentinel-2-l2a-cogs/).
+
+## Other referenced public datasets
 - **Jasansky et al. (2024)** Global ML-ready mining areas (Zenodo 14195737) — reported CC BY-SA 4.0;
   verify before use/redistribution.
 - **Maus et al. (2022)** Global mining polygons v2 (PANGAEA 942325) — reported CC BY-SA 4.0.

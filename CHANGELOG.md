@@ -5,8 +5,15 @@ https://github.com/Eurt-labs/TerraShield.git.
 
 ## [Unreleased]
 
+### Added
+
+- Singrauli offline Sentinel-2 L2A comparison, map date controls, reproducible clipping script,
+  source metadata and an API regression test comparing the overview and case images.
+
 ### Fixed
 
+- Honor Earth Search's applied BOA offset flag to avoid subtracting the same offset twice.
+  Corrected clips use a distinct cache key.
 - Document the Python-module launch command for Uvicorn so the API can import top-level packages
   from the repository root on Windows.
 - Require task edit permission for every recovery task update, including metadata edits.

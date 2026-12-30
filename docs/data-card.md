@@ -1,9 +1,31 @@
 # Data Card — TerraShield 2.0
 
-## Bundled P0 Offline Fixtures (`data/demo/manifest.json`, schema `1.1`)
-- **Origin:** `synthetic_demo` for ALL bundled sites (NOT real satellite imagery).
+## Singrauli, India — observed_public
+
+Contains modified Copernicus Sentinel data 2019 and 2026. The offline study area covers
+82.565–82.660° E and 24.085–24.175° N in tile 44QPM. Earth Search supplied these L2A items.
+
+| Acquisition UTC | Item | Tile cloud cover |
+|---|---|---|
+| 2019-11-27 05:12:11 | [S2A_44QPM_20191127_1_L2A](https://earth-search.aws.element84.com/v1/collections/sentinel-2-l2a/items/S2A_44QPM_20191127_1_L2A) | 0.001821% |
+| 2026-11-25 05:12:14 | [S2B_44QPM_20261125_0_L2A](https://earth-search.aws.element84.com/v1/collections/sentinel-2-l2a/items/S2B_44QPM_20261125_0_L2A) | 0.064024% |
+
+The clips use a common 20 m EPSG:32644 grid, six reflectance bands and nearest-neighbor
+scene classification. Both items report `earthsearch:boa_offset_applied=true`. Their
+COGs already include the offset, so rescaling uses the catalog scale and zero additional
+offset. The [catalog](../data/demo/singrauli/catalog.json) retains source URLs, offsets
+and checksums. The default run had 99.41% valid coverage across both dates. Residual
+haze and processing baseline differences (05.00 and 05.13) can affect the comparison.
+No independent labels, prior forest layer, third date or authoritative permit layer are
+included for this site. Interpret changes as screening candidates.
+
+To rebuild from Earth Search, run `uv run python scripts/prepare_singrauli.py` and then
+`uv run python scripts/seed_demo.py`. The latter also works offline with the bundled clips.
+
+## Synthetic offline fixtures
+
+- **Origin:** `synthetic_demo` for the three sites below.
 - **Generator:** [`scripts/seed_demo.py`](../scripts/seed_demo.py) (deterministic).
-- **Total size:** 59 files, **55,200 bytes (~54 KB)** total (deflated GeoTIFFs + GeoJSON + manifest).
 - **CRS & grid:** `EPSG:32644` (UTM Zone 44N), `20 x 20` pixels at `20 m` resolution (`400 m x 400 m`).
 - **Radiometric encoding:** Matches Sentinel-2 Collection 1 (`scale=0.0001`, `offset=-0.1`, `nodata=0`).
 
@@ -27,7 +49,6 @@
 
 - **Privacy / sensitivity:** Zero PII, zero real operator allegations.
 
-## Planned Real Pilot Data (Not Yet Downloaded / Bundled)
-- **Singrauli coalfield benchmark sector** (public Sentinel-2 L2A via Element 84 Earth Search STAC). Tooling ready in [`scripts/fetch_singrauli_demo.py`](../scripts/fetch_singrauli_demo.py) (`--dry-run` / `--download`); live network access is blocked inside the sandboxed coding environment.
+## Planned independent labels
 - **Jasansky et al. (2024)** mining label archive (Zenodo 14195737) — verify CC BY-SA 4.0 and keep Indian holdout isolated.
 - **Maus et al. (2022)** historical footprint baseline — NOT legal authorization boundaries (enforced by `DatasetRecord.validate()`).

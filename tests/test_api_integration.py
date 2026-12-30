@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import io
 import time
 from pathlib import Path
 
@@ -9,6 +10,7 @@ import pytest
 from app.config import Settings, get_settings
 from app.main import create_app
 from fastapi.testclient import TestClient
+from PIL import Image
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -31,6 +33,47 @@ def api_client(tmp_path: Path):
     app.dependency_overrides[get_settings] = lambda: cfg
     with TestClient(app) as client:
         yield client
+
+
+def test_singrauli_offline_analysis_matches_overview(api_client: TestClient):
+    headers = {"X-Demo-Role": "analyst"}
+    sites = api_client.get("/api/v1/demo/sites").json()
+    site = next(s for s in sites if s["site_id"] == "singrauli-s2")
+    response = api_client.post(
+        "/api/v1/analyses",
+        headers=headers,
+        json={
+            "aoi": site["aoi_geojson"],
+            "before": site["recommended_before"],
+            "after": site["recommended_after"],
+            "provider": "local_demo",
+            "analysis_types": ["mine_candidate"],
+        },
+    )
+    assert response.status_code == 202
+    status_url = response.json()["links"]["status"]
+    deadline = time.monotonic() + 40
+    while time.monotonic() < deadline:
+        job = api_client.get(status_url, headers=headers).json()
+        if job["status"] not in {"running", "queued"}:
+            break
+        time.sleep(0.15)
+    assert job["status"] == "succeeded", job
+    assert job["source_scene_ids"] == site["cached_scene_ids"]
+    path = f"/api/v1/cases/{job['case_ids'][0]}"
+    case = api_client.get(path, headers=headers).json()
+    assert case["origin"] == "observed_public"
+    assert case["boundary"]["status"] == "unavailable"
+    assert case["valid_coverage_fraction"] > 0.95
+    artifacts = api_client.get(f"{path}/evidence", headers=headers).json()["artifacts"]
+    for epoch in ("before", "after"):
+        art = next(a for a in artifacts if a["kind"] == f"{epoch}_rgb")
+        download = api_client.get(art["download_url"], headers=headers)
+        assert download.status_code == 200
+        preview = ROOT / "apps/web/src/features/map/singrauli" / f"{epoch}.png"
+        with Image.open(io.BytesIO(download.content)) as actual, Image.open(preview) as expected:
+            assert actual.size == expected.size
+            assert actual.tobytes() == expected.tobytes()
 
 
 def test_full_offline_demo_lifecycle(api_client: TestClient):

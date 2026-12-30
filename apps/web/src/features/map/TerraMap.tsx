@@ -66,7 +66,7 @@ function computeBbox(
       }
     }
   }
-  if (!Number.isFinite(minX) && fallbackCorners) {
+  if (fallbackCorners) {
     for (const [x, y] of fallbackCorners) {
       minX = Math.min(minX, x);
       minY = Math.min(minY, y);
@@ -251,6 +251,7 @@ export function TerraMap({
   candidateGeoJson,
   overlayBoundsWgs84,
   artifacts = [],
+  previewSrc,
   role,
   dateCaption,
   resolutionLabel = "20 m grid (RGB/NIR native 10 m, SWIR native 20 m)",
@@ -265,6 +266,7 @@ export function TerraMap({
   candidateGeoJson?: GeoJSONPolygon | null;
   overlayBoundsWgs84?: unknown;
   artifacts?: ArtifactInfo[];
+  previewSrc?: string;
   role: UserRole;
   dateCaption?: string;
   resolutionLabel?: string;
@@ -296,7 +298,8 @@ export function TerraMap({
   const maskArt = artByKind.get("change_mask_png");
   const qualArt = artByKind.get("quality_mask_png");
 
-  const { src: baseSrc } = useArtifactImage(baseArt?.download_url, role);
+  const { src: artifactSrc } = useArtifactImage(baseArt?.download_url, role);
+  const baseSrc = previewSrc ?? artifactSrc;
   const { src: maskSrc } = useArtifactImage(showMask ? maskArt?.download_url : undefined, role);
   const { src: qualSrc } = useArtifactImage(showQuality ? qualArt?.download_url : undefined, role);
 
@@ -348,7 +351,7 @@ export function TerraMap({
               id: "ts-base-raster-layer",
               type: "raster",
               source: "ts-base-raster",
-              paint: { "raster-opacity": opacity, "raster-resampling": "nearest" },
+                paint: { "raster-opacity": previewSrc ? 1 : opacity, "raster-resampling": "nearest" },
             });
           }
           if (showMask && maskSrc && overlayCorners) {
@@ -390,7 +393,7 @@ export function TerraMap({
               id: "ts-aoi-fill",
               type: "fill",
               source: "ts-aoi",
-              paint: { "fill-color": "#0b806c", "fill-opacity": 0.08 },
+              paint: { "fill-color": "#0b806c", "fill-opacity": baseSrc ? 0 : 0.08 },
             });
             map.addLayer({
               id: "ts-aoi-line",
@@ -447,6 +450,7 @@ export function TerraMap({
     candidateGeoJson,
     overlayCorners,
     baseSrc,
+    previewSrc,
     maskSrc,
     qualSrc,
     showMask,

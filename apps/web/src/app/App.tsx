@@ -15,6 +15,9 @@ import { OriginBadge, StatusPill } from "../components/StatusPrimitives";
 import { AnalysesPanel } from "../features/analyses/AnalysesPanel";
 import { CasesWorkspace } from "../features/cases/CasesWorkspace";
 import { TerraMap } from "../features/map/TerraMap";
+import beforeImage from "../features/map/singrauli/before.png";
+import afterImage from "../features/map/singrauli/after.png";
+import corners from "../features/map/singrauli/corners.json";
 import { RecoveryWorkspace } from "../features/recovery/RecoveryWorkspace";
 import { SourcesView } from "../features/sources/SourcesView";
 
@@ -44,6 +47,7 @@ export function App() {
 
   const [selectedCaseId, setSelectedCaseId] = useState<string | null>(null);
   const [overviewSiteId, setOverviewSiteId] = useState<string>("");
+  const [showBefore, setShowBefore] = useState(false);
   const [prefillCaseId, setPrefillCaseId] = useState<string | null>(null);
   const [prefillRecSet, setPrefillRecSet] = useState<RecommendationSet | null>(null);
 
@@ -124,6 +128,8 @@ export function App() {
   }
 
   const overviewSite = sites.find((s) => s.site_id === overviewSiteId) ?? sites[0] ?? null;
+  const singrauli = overviewSite?.site_id === "singrauli-s2";
+  const syntheticBoundary = overviewSite?.site_id === "toy-grid-demo";
 
   return (
     <>
@@ -247,20 +253,38 @@ export function App() {
             </div>
 
             <div className="workspace-grid">
-              <TerraMap
-                title={overviewSite ? overviewSite.label : "Cached AOI Preview"}
-                origin={overviewSite?.data_origin ?? "synthetic_demo"}
-                boundaryStatus={overviewSite ? "synthetic_demo" : "unavailable"}
-                boundarySynthetic={Boolean(overviewSite)}
-                aoiGeoJson={overviewSite?.aoi_geojson ?? null}
-                role={role}
-                showControls={false}
-                dateCaption={
-                  overviewSite
-                    ? `${overviewSite.recommended_before.start}..${overviewSite.recommended_before.end} vs ${overviewSite.recommended_after.start}..${overviewSite.recommended_after.end}`
-                    : undefined
-                }
-              />
+              <div className="stack">
+                {singrauli && (
+                  <div className="inline-actions" role="group" aria-label="Satellite acquisition">
+                    <button className={showBefore ? "btn" : "btn btn--secondary"}
+                      aria-pressed={showBefore} onClick={() => setShowBefore(true)}>
+                      Before · 27 Nov 2019
+                    </button>
+                    <button className={showBefore ? "btn btn--secondary" : "btn"}
+                      aria-pressed={!showBefore} onClick={() => setShowBefore(false)}>
+                      After · 25 Nov 2026
+                    </button>
+                  </div>
+                )}
+                <TerraMap
+                  title={overviewSite ? overviewSite.label : "Cached AOI Preview"}
+                  origin={overviewSite?.data_origin ?? "synthetic_demo"}
+                  boundaryStatus={syntheticBoundary ? "synthetic_demo" : "unavailable"}
+                  boundarySynthetic={syntheticBoundary}
+                  previewSrc={singrauli ? (showBefore ? beforeImage : afterImage) : undefined}
+                  overlayBoundsWgs84={singrauli ? corners : undefined}
+                  aoiGeoJson={overviewSite?.aoi_geojson ?? null}
+                  role={role}
+                  showControls={false}
+                  dateCaption={
+                    singrauli
+                      ? `Contains modified Copernicus Sentinel data ${showBefore ? "2019" : "2026"}`
+                      : overviewSite
+                      ? `${overviewSite.recommended_before.start}..${overviewSite.recommended_before.end} vs ${overviewSite.recommended_after.start}..${overviewSite.recommended_after.end}`
+                      : undefined
+                  }
+                />
+              </div>
 
               <div className="stack">
                 <div className="card stack">
@@ -287,7 +311,7 @@ export function App() {
                   </p>
                   {sites.length > 0 && (
                     <div className="field">
-                      <label htmlFor="overview-site-select">Preview AOI fixture</label>
+                      <label htmlFor="overview-site-select">Study area</label>
                       <select
                         id="overview-site-select"
                         value={overviewSite?.site_id ?? ""}
@@ -320,8 +344,7 @@ export function App() {
                   </h2>
                   {jobs.length === 0 ? (
                     <p className="empty-state" style={{ margin: 0 }}>
-                      No analysis jobs yet. Open <strong>Investigate</strong> to screen a synthetic
-                      demo site.
+                      Open <strong>Investigate</strong> to run your first analysis.
                     </p>
                   ) : (
                     <ul className="timeline-list">
@@ -355,6 +378,7 @@ export function App() {
 
         {section === "investigate" && (
           <AnalysesPanel
+            initialSiteId={overviewSiteId}
             sites={sites}
             jobs={jobs}
             config={config}

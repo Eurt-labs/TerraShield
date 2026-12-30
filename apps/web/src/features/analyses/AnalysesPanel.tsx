@@ -11,6 +11,7 @@ import type {
 import { OriginBadge, ResponsiveTable, StatusPill } from "../../components/StatusPrimitives";
 
 export function AnalysesPanel({
+  initialSiteId,
   sites,
   jobs,
   config,
@@ -20,6 +21,7 @@ export function AnalysesPanel({
   onNotify,
   onError,
 }: {
+  initialSiteId: string;
   sites: DemoSiteInfo[];
   jobs: AnalysisJobResponse[];
   config: PublicConfig | null;
@@ -29,7 +31,7 @@ export function AnalysesPanel({
   onNotify: (msg: string) => void;
   onError: (msg: string) => void;
 }) {
-  const [selectedSiteId, setSelectedSiteId] = useState<string>(sites[0]?.site_id ?? "");
+  const [selectedSiteId, setSelectedSiteId] = useState(initialSiteId);
   const [useCustomAoi, setUseCustomAoi] = useState(false);
   const [customGeoJson, setCustomGeoJson] = useState("");
   const [siteLabel, setSiteLabel] = useState(sites[0]?.label ?? "");
@@ -39,7 +41,7 @@ export function AnalysesPanel({
   const [afterStart, setAfterStart] = useState(sites[0]?.recommended_after.start ?? "2026-11-01");
   const [afterEnd, setAfterEnd] = useState(sites[0]?.recommended_after.end ?? "2026-11-30");
   const [runMine, setRunMine] = useState(true);
-  const [runForest, setRunForest] = useState(true);
+  const [runForest, setRunForest] = useState(initialSiteId !== "singrauli-s2");
   const [maxCloud, setMaxCloud] = useState(20);
   const [targetRes, setTargetRes] = useState(20);
   const [minPixels, setMinPixels] = useState(4);
@@ -74,6 +76,7 @@ export function AnalysesPanel({
           setActiveJob(job);
           if (["succeeded", "failed", "cancelled"].includes(job.status)) {
             window.clearInterval(timer);
+            setActiveJobId(null);
             void onRefresh();
             if (job.status === "succeeded") {
               onNotify(
@@ -213,7 +216,7 @@ export function AnalysesPanel({
       <div>
         <h1 className="page-title">New Analysis &amp; Scene Discovery</h1>
         <p className="page-subtitle">
-          Select a cached <strong>synthetic_demo</strong> fixture or import an EPSG:4326 GeoJSON
+          Select cached Sentinel-2 imagery, a synthetic fixture, or import an EPSG:4326 GeoJSON
           polygon. Active detector is <span className="mono">spectral-baseline-screen (baseline-v1)</span>{" "}
           (transparent threshold baseline — NOT a trained neural AI model).
         </p>
@@ -234,7 +237,7 @@ export function AnalysesPanel({
                 checked={!useCustomAoi}
                 onChange={() => setUseCustomAoi(false)}
               />
-              Use preloaded local demo site
+              Use a cached study area
             </label>
             <label className="field-inline">
               <input
@@ -249,11 +252,15 @@ export function AnalysesPanel({
 
           {!useCustomAoi ? (
             <div className="field">
-              <label htmlFor="demo-site-select">Cached Demo Site</label>
+              <label htmlFor="demo-site-select">Cached study area</label>
               <select
                 id="demo-site-select"
                 value={selectedSiteId}
-                onChange={(e) => setSelectedSiteId(e.target.value)}
+                onChange={(e) => {
+                  setSelectedSiteId(e.target.value);
+                  setRunForest(e.target.value !== "singrauli-s2");
+                  setScenes(null);
+                }}
               >
                 {sites.map((s) => (
                   <option key={s.site_id} value={s.site_id}>
@@ -310,7 +317,7 @@ export function AnalysesPanel({
                 value={provider}
                 onChange={(e) => setProvider(e.target.value as "local_demo" | "earth_search_stac")}
               >
-                <option value="local_demo">local_demo (offline cached fixtures)</option>
+                <option value="local_demo">Cached imagery and fixtures (offline)</option>
                 <option value="earth_search_stac">earth_search_stac (live STAC discovery only)</option>
               </select>
             </div>

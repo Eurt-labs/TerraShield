@@ -1,154 +1,150 @@
 # TerraShield 2.0 — Engineering Handoff
 
 **Date:** 30 December 2026  
-**Role Completed:** Geospatial & Remote-Sensing Engineer (`v0.2.0-geospatial`, following Lead System Architect foundation `v0.1.0-foundation`)  
+**Role Completed:** AI/ML Engineer (`v0.3.0-ml`, following Geospatial `v0.2.0-geospatial` & Lead Architect `v0.1.0-foundation`)  
 **Repository:** `https://github.com/Eurt-labs/TerraShield.git` (`main`)  
-**Commit Chain:** `81024d5` (initial scaffold) → `8fa88e0` (`v0.1.0-foundation` handoff) → `dcb3a80` → `b26564f` → `ca0674e` (`v0.2.0-geospatial`)  
+**Commit Chain:** `81024d5` → `8fa88e0` (`v0.1.0-foundation`) → `38a4193` (`v0.2.0-geospatial`) → `v0.3.0-ml`  
 
-> **Mandatory Truthfulness Rule:** Everything bundled under `data/demo/` is **synthetic test data**
-> (`data_origin: "synthetic_demo"`). Live STAC HTTPS access (`earth-search.aws.element84.com`) is
-> blocked by this sandboxed coding environment's network policy, so no real Sentinel-2 imagery has
-> been downloaded yet (`scripts/fetch_singrauli_demo.py --download` is implemented and mocked/unit-tested).
-> No neural network checkpoint is trained or bundled, and **no real-world Indian holdout accuracy
-> metrics exist yet**.
+> **Mandatory Truthfulness Rule:** No external labeled dataset is downloaded yet, **no trained
+> neural or linear checkpoint is bundled**, `is_trained_model: false` / `calibrated: false` for
+> active P0 baselines, and **no real-world Indian holdout accuracy metrics exist (`null`)**.
+> Outputs in `ml/evaluate/latest_synthetic_verification.json` are strictly
+> `synthetic_code_verification_only` on bundled `synthetic_demo` fixtures.
 
 ---
 
 ## 1. Completed Functionality
 
-### Geospatial & Remote-Sensing Phase (`v0.2.0-geospatial`)
-1. **STAC acquisition, safe COG windowing & SSRF guards (`geospatial/ingestion/`):**
-   - `validation.py`: added Shapely 2.x vectorized `transform_geometry_crs()`, `compute_aoi_hash()`,
-     `validate_geojson_feature_collection()`, and `validate_redirect_url()`.
-   - `cache.py`: added content-addressed `DatasetCacheManager` with deterministic SHA-256 keys,
-     checksum verification on read, path-traversal guards, and expiring-URL stripping.
-   - `dataset_manager.py`: added `DatasetRecord` / `DatasetManager` enforcing provenance, licenses,
-     redistribution flags, and blocking mine-footprint inventories from being marked legal boundaries.
-   - `providers.py`: added `WindowReadResult` and `fetch_window()` across `SatelliteProvider`,
-     `LocalManifestProvider`, and `EarthSearchSTACProvider` (safe `/vsicurl/` COG range reads,
-     STAC `raster:bands` `scale`/`offset`/`nodata`, retry classification skipping non-429 4xx/policy
-     errors, pagination cap, and `cache_clipped_scene()`).
-2. **Preprocessing, alignment & multi-epoch persistence (`geospatial/preprocess/`, `geospatial/indices/`):**
-   - `alignment.py`: added windowed source reading in `build_epoch_composite()`,
-     `check_radiometric_compatibility()` (refuses mixing L1C + L2A), `read_band_scaling_from_dataset()`
-     (GeoTIFF tag fallback; never blindly divides by 10000), nearest-neighbor `align_categorical_mask()`,
-     `write_geotiff_cog()`, and `save_composite_bundle()`.
-   - `spectral.py`: added `summarize_index_stats()` and `save_index_rasters()`.
-   - `temporal.py`: added `check_same_season_compatibility()` and `evaluate_temporal_persistence()`
-     (`single_pair_unavailable`, `insufficient_coverage`, `persistent_disturbance`,
-     `transient_or_recovered`).
-3. **Vectorization, receptor overlays & previews (`geospatial/vectorize/`, `geospatial/overlay/`, `geospatial/tiles/`):**
-   - `polygons.py`: added WGS84 geodesic area cross-check (`geodesic_area_ha`, `area_discrepancy_pct`),
-     optional topology-preserving simplify, and `extract_individual_polygons()` (hole count, no double count).
-   - `context.py`: added `load_context_layer_geojson()` and `evaluate_receptor_overlays()`
-     (projected metre distance/overlap for watercourses, protected areas with `redistribution_allowed`
-     preserved, and prior mine footprints kept separate from legal leases).
-   - `render.py`: added `bsi`/`mndwi` colormaps, `render_quality_png()`, and
-     `compute_image_overlay_bounds_wgs84()` for MapLibre GL JS image sources.
-4. **Expanded offline fixtures & Singrauli fetch script:**
-   - `scripts/seed_demo.py` → `data/demo/manifest.json` (`schema_version: "1.1"`, **3 `synthetic_demo`
-     sites / 8 scenes / 59 files, 55,200 bytes total**):
-     - `toy-grid-demo` (exact `4 × 400 m² = 0.16 ha`, 2 isolated noisy pixels, `SCL=9` cloud patch, `SYNTH-PERMIT-DEMO-01`).
-     - `synth-forest-persistence-demo` (3 matched-season epochs `2019/2025/2026`, `prior_forest_mask.tif`,
-       persistent `0.36 ha` vs transient `0.16 ha`, `synthetic_watercourse.geojson`, missing boundary `unavailable`).
-     - `synth-hard-negative-demo` (seasonal water `MNDWI = +0.60`, `SCL=3` cloud shadow, 96%-cloudy July scene).
-   - `scripts/fetch_singrauli_demo.py`: upgraded to support `--download` clipped COG caching and
-     manifest registration via `DatasetCacheManager` + `DatasetManager`.
-5. **Warning cleanup & tests:**
-   - Migrated all `shapely.ops.transform` calls in `geospatial/` and `scripts/seed_demo.py` to
-     Shapely 2.x `shapely.transform`, cutting pytest warnings from 11 → 3 (**0 warnings inside `geospatial/`**).
-   - Added `tests/test_geospatial_pipeline.py` (total suite: **24 pytest tests + 1 Vitest test**).
+### AI/ML Phase (`v0.3.0-ml`)
+1. **Researched dataset catalog & safe loaders (`ml/datasets/`):**
+   - `catalog.py`: structured metadata for 8 researched public datasets (`JASANSKY-2024`, `MAUS-2022`,
+     `TANG-2023`, `HANSEN-GFC-2025`, `DYNAMIC-WORLD-V1`, `ESA-WORLDCOVER-2021`, `UKRAINE-FOREST-CD`,
+     `S2-L2A-EARTHSEARCH`); all marked `is_legal_boundary=False`, `downloaded=False`, and model-derived
+     products (`DYNAMIC-WORLD-V1`) explicitly barred as independent ground truth.
+   - `loader.py`: `ChipSample`, `BenchmarkPair`, `load_chip_manifest()` (`allow_pickle=False`, strict
+     provenance & contract checks), `fit_channel_normalization()` (train-split valid pixels only),
+     `apply_channel_normalization()`, and `load_synthetic_benchmark_pairs()` (with nearest-neighbor
+     label alignment from source 20×20 grid to snapped `TargetGrid`).
+2. **Spatial-block splitting & leakage guard (`ml/splits/spatial.py`):**
+   - Added `verify_no_spatial_leakage()` checking shared `block_key`, shared `site_id`, and
+     overlapping bounding boxes across `train`/`val`/`test`/`india_holdout`.
+   - Added deterministic SHA-256 `save_split_manifest()`.
+3. **Model interfaces, baselines, optional U-Net & unified pipeline (`ml/infer/`):**
+   - `base.py`: preserved `MineSegmentation` & `SpectralBaselineAdapter`; added
+     `ForestDisturbanceDetector`, `ForestBaselineAdapter` (optional `prior_forest_mask` + multi-epoch
+     persistence), and `load_verified_checkpoint_manifest()` (verifies band order, preprocessing contract,
+     and SHA-256 before loading).
+   - `linear_baseline.py`: safe pure-NumPy 11-feature regularized logistic adapter
+     (`NumpyLogisticMineAdapter`, zero extra deps, zero pickle, `contraction_mask` tracked separately).
+   - `mine_unet.py`: optional PyTorch `build_compact_unet_6band()`, `build_siamese_change_unet()`,
+     Hann-blended `sliding_window_blend_2d()`, and `UNetMineSegmentationAdapter` (graceful
+     `TORCH_AVAILABLE=False` import guard; loads weights with `weights_only=True` only).
+   - `pipeline.py`: unified `InferencePipeline` combining screening, `insufficient_coverage` gating
+     (`< 50%`), UTM/geodesic polygonization, individual polygon parts, and full provenance envelopes.
+4. **Training scripts & masked losses (`ml/train/`):**
+   - `losses.py`: NumPy masked BCE/Dice losses + PyTorch Dice+weighted-BCE factory.
+   - `train_linear_baseline.py`: reproducible CPU trainer (zero pickle, spatial split before norm,
+     val-only threshold calibration, SHA-256 `.npz` + manifest writer).
+   - `train_mine_unet.py`: reproducible PyTorch CLI trainer (requires licensed manifest, never fabricates
+     data, exits politely with status 2 when PyTorch is absent).
+5. **Evaluation metrics, calibration & synthetic benchmark (`ml/evaluate/`):**
+   - `metrics.py`: rank-aware `compute_binary_segmentation_metrics()` (supports 1D val arrays and 2D
+     rasters), `compute_expected_calibration_error()` (ECE + Brier + bins),
+     `calibrate_threshold_on_val()`, and `evaluate_scene_collection()` (micro/macro + provenance).
+   - `run_benchmark.py` → `latest_synthetic_verification.json` (`real_world_accuracy_evaluated: false`,
+     `india_holdout.evaluated: false`).
+6. **Model cards & tests:** Added `ml/model_cards/forest-baseline-v1.md`,
+   `ml/model_cards/unet-6band-planned.md`, and `tests/test_ml_pipeline.py` (30 total pytest tests).
 
-### Inherited Foundation (`v0.1.0-foundation`, `81024d5..8fa88e0`)
-- FastAPI modular monolith (`services/api/app/main.py`, `routes.py` — **32 paths / 37 HTTP operations**,
-  `BoundedJobRunner`, SQLite WAL repo + `migrations/001_initial_sqlite.sql` + target
-  `migrations/002_postgis_target.sql`, `docs/openapi.json` exporter).
-- Evidence manifest builder, duplicate-ZIP/traversal checks, PDF/HTML summary generator,
-  optional Ed25519 signing adapter, `evidence/verify_cli.py`, and hash-chained audit events.
-- Deterministic restoration engine (hard gates, `sources.yaml`, `rules.yaml`, BM25 retrieval,
-  MCDA ranking, draft plans, monitoring comparability/recurrence).
-- Accessible React 19 + TypeScript + Vite shell (`apps/web/`) with design tokens, typed API
-  overview client, feature boundary READMEs, `uv.lock`, `package-lock.json`, `docker-compose.yml`,
-  `.github/workflows/ci.yml`, and full `docs/` governance pack.
+### Prior Completed Phases
+- **`v0.2.0-geospatial` (`38a4193`):** STAC `fetch_window()` / `/vsicurl/` COG reads, retry/SSRF guards,
+  `DatasetCacheManager`, `DatasetManager`, windowed compositing, L1C/L2A refusal, COG export,
+  multi-epoch temporal persistence, geodesic area cross-check, receptor overlays, quality PNG + MapLibre
+  bounds, 3 `synthetic_demo` fixtures (`55.2 KB`), and `scripts/fetch_singrauli_demo.py --download`.
+- **`v0.1.0-foundation` (`8fa88e0`):** FastAPI modular monolith (`32 paths / 37 HTTP operations`),
+  SQLite WAL schema + `001_initial_sqlite.sql` + target `002_postgis_target.sql`, `docs/openapi.json`,
+  evidence bundler + duplicate/traversal guards + `verify_cli.py`, hash-chained audit log, deterministic
+  restoration engine, React 19 + Vite shell (`apps/web/`), `uv.lock`, `package-lock.json`, CI, and docs.
 
 ---
 
-## 2. Files Created & Modified in Geospatial Phase (`8fa88e0..HEAD`)
+## 2. Files Created & Modified in ML Phase (`38a4193..HEAD`)
 
 ### Created Files
-- `geospatial/ingestion/cache.py` — content-addressed local cache + SHA-256 verification
-- `geospatial/ingestion/dataset_manager.py` — dataset provenance/license manifest manager
-- `geospatial/indices/temporal.py` — multi-epoch persistence & seasonal compatibility checks
-- `tests/test_geospatial_pipeline.py` — STAC mock, cache, dataset manager, COG, persistence, overlay, and 3-site fixture tests
-- `data/demo/forest_persistence/` (23 files: `before_2019_*`, `after_2025_*`, `followup_2026_*`, `prior_forest_mask.tif`, `synthetic_watercourse.geojson`)
-- `data/demo/hard_negative/` (21 files: `before_2019_*`, `after_2026_*`, `after_cloudy_2026_07_*`)
+- `ml/datasets/catalog.py`, `ml/datasets/loader.py`
+- `ml/infer/linear_baseline.py`, `ml/infer/mine_unet.py`, `ml/infer/pipeline.py`
+- `ml/train/losses.py`, `ml/train/train_linear_baseline.py`, `ml/train/train_mine_unet.py`
+- `ml/evaluate/run_benchmark.py`, `ml/evaluate/latest_synthetic_verification.json`
+- `ml/model_cards/forest-baseline-v1.md`, `ml/model_cards/unet-6band-planned.md`
+- `tests/test_ml_pipeline.py`
 
 ### Modified Files
-- `geospatial/ingestion/validation.py` — `transform_geometry_crs()`, AOI hash, FeatureCollection & redirect guards
-- `geospatial/ingestion/providers.py` — `WindowReadResult`, `fetch_window()`, retry classification, COG `/vsicurl/`, `cache_clipped_scene()`
-- `geospatial/preprocess/alignment.py` — windowed reads, L1C/L2A guard, scaling fallback, `align_categorical_mask()`, COG export
-- `geospatial/indices/spectral.py` — `summarize_index_stats()`, `save_index_rasters()`
-- `geospatial/vectorize/polygons.py` — geodesic cross-check, optional simplify, `extract_individual_polygons()`
-- `geospatial/overlay/context.py` — `load_context_layer_geojson()`, `evaluate_receptor_overlays()`
-- `geospatial/tiles/render.py` — `bsi`/`mndwi` modes, `render_quality_png()`, `compute_image_overlay_bounds_wgs84()`
-- `scripts/seed_demo.py` — expanded to 3 `synthetic_demo` sites / 8 scenes (`schema_version: "1.1"`)
-- `scripts/fetch_singrauli_demo.py` — added `--download` COG clipping/caching & provenance manifest writing
-- `data/demo/manifest.json` & `data/demo/toy_grid/after_2026_B{02,03,04,08,11,12}.tif` — regenerated deterministically
-- `README.md`, `CHANGELOG.md`, `docs/api-contract.md`, `docs/data-card.md`, `docs/evaluation.md`, `docs/HANDOFF.md`
+- `ml/splits/spatial.py` — `bbox` field, `verify_no_spatial_leakage()`, `save_split_manifest()`
+- `ml/infer/base.py` — `ForestDisturbanceDetector`, `ForestBaselineAdapter`, `load_verified_checkpoint_manifest()`
+- `ml/evaluate/metrics.py` — rank-aware `cc_label`, ECE, val threshold calibration, collection aggregation
+- `README.md`, `CHANGELOG.md`, `docs/model-card.md`, `docs/evaluation.md`, `docs/HANDOFF.md`
 
 ---
 
 ## 3. Dependencies & Environment
 
-- **No new runtime or dev dependencies were added in `v0.2.0-geospatial`.**
-- **Runtime verified:** Windows, Python `3.12.14` (`uv 0.12.7`), Node.js `v24.18.0`, npm `11.16.0` (use `npm.cmd` in Windows PowerShell when `npm.ps1` execution policy is disabled).
-- **Python lockfile:** [`uv.lock`](../uv.lock) (90 resolved packages; `uv lock --check` passed). Key versions: `fastapi==0.170.6`, `pydantic==2.14.4`, `numpy==2.6.0`, `scipy==1.18.1`, `rasterio==1.5.2`, `shapely==2.2.0`, `pyproj==3.8.0`, `pystac-client==0.9.1`, `reportlab==4.5.1`, `pillow==12.3.0`, `cryptography==46.0.7`, `pytest==9.2.0`, `ruff==0.17.8`.
-- **Frontend lockfile:** [`apps/web/package-lock.json`](../apps/web/package-lock.json). Runtime: `react@^19.0.0`, `react-dom@^19.0.0`, `maplibre-gl@^5.0.0`, `recharts@^2.15.0`. Dev: `typescript@^5.7.3`, `vite@^6.1.0`, `vitest@^3.0.5`, `jsdom@^26.0.0`.
-- **Secrets / restricted data check:** Zero `.env`, `*.pem`, `*.key`, `*.db`, `*.sqlite*`, checkpoints, `node_modules/`, `.venv/`, or `data/{raw,processed,runtime,exports}/*` content files tracked (only `.gitkeep` placeholders). Tracked secret-pattern scan returned **0 matches**.
+- **No new packages were added in `v0.3.0-ml`.**
+- Installed in `.venv` (Python `3.12.14`, `uv 0.12.7`): `numpy==2.6.0`, `scipy==1.18.1`,
+  `rasterio==1.5.2`, `shapely==2.2.0`, `pyproj==3.8.0`, `fastapi==0.170.6`, `pytest==9.2.0`,
+  `ruff==0.17.8`. Optional **`scikit-learn`**, **`torch`**, and **`torchgeo`** are **not installed**
+  (handled gracefully behind runtime guards).
+- Secrets/restricted data: zero `.env`, keys, DBs, checkpoints, or `data/{raw,processed,runtime,exports}/*`
+  content files tracked.
 
 ---
 
 ## 4. Verification Results
 
-See [`docs/evaluation.md`](evaluation.md) for full measured command outputs:
+See [`docs/evaluation.md`](evaluation.md):
 - **Ruff:** `All checks passed!` (exit 0)
-- **Pytest:** **24 passed, 3 warnings** (0 warnings inside `geospatial/`)
-- **OpenAPI drift check:** `32 paths / 37 HTTP operations`, zero drift (`openapi_diff=0`)
-- **`uv lock --check`:** Passed (90 packages resolved)
-- **Frontend (`apps/web`):** `typecheck` (exit 0), Vitest **1/1 passed**, `vite build` (exit 0), `npm audit --omit=dev` **0 vulnerabilities**
-- **STAC dry-run in sandbox:** Blocked by sandbox policy (`earth-search.aws.element84.com`); retry/SSRF/scaling paths verified via mocks
+- **Pytest:** **30 passed, 3 warnings in 5.40s** (0 warnings inside `geospatial/` and `ml/`)
+- **Synthetic benchmark (`ml/evaluate/run_benchmark.py`):**
+  - `spectral-baseline-screen` (`synthetic_demo` raw pre-MMU): `toy-grid-demo` micro F1 = `0.80` (`TP=4, FP=2, FN=0`), `synth-hard-negative-demo` `FP=0`.
+  - `spectral-forest-baseline` (`synthetic_demo`): `synth-forest-persistence-demo` F1 = `1.00` (`TP=13, FP=0, FN=0`, `persistent_disturbance`: `9` persistent / `4` transient).
+  - **`real_world_accuracy_evaluated: false`**, **`india_holdout.evaluated: false`**.
 
 ---
 
-## 5. Unresolved Issues, Warnings & Known Limitations
+## 5. Unresolved Issues & Known Limitations
 
-1. **No real cached satellite imagery yet:** All 3 sites in `data/demo/manifest.json` are `synthetic_demo`. Run `scripts/fetch_singrauli_demo.py --dry-run` / `--download` outside the offline sandbox to cache real public Singrauli Sentinel-2 L2A scenes.
-2. **New geospatial helpers not yet wired into FastAPI pipeline:** `evaluate_receptor_overlays()`, `evaluate_temporal_persistence()`, `save_index_rasters()`, `render_quality_png()`, and `compute_image_overlay_bounds_wgs84()` are implemented and unit-tested, ready for integration inside `services/api/app/services/pipeline.py` (which also holds the 1 remaining `shapely.ops.transform` warning at line 201).
-3. **No trained neural ML model or real holdout evaluation:** Active detector is `spectral-baseline-screen` (`is_trained_model: false`, `calibrated: false`); real-world Indian holdout metrics remain `null`.
-4. **Dev-only npm vulnerabilities (5 total) & Recharts v2 deprecation:** `npm audit --omit=dev` has 0 vulnerabilities; full `npm audit` flags `vitest`/`@vitest/mocker`/`tinypool`/`jsdom`→`parse5` (major bumps `vitest@5.1.2`, `jsdom@31.3.0`). `recharts@2.15.4` is deprecated in favor of v3.
-5. **Frontend scope still at shell level:** `apps/web/src/api/types.ts` covers overview contracts only; MapLibre swipe map, case detail/review drawer, evidence export/verify UI, MCDA comparison, recovery task board, and monitoring charts remain to be built in `apps/web/src/features/`.
-6. **Deferred infra & auth:** Dynamic tile endpoint (`/api/v1/tiles/{layer_id}/{z}/{x}/{y}`) and job cancel route remain P1; `docker-compose.yml` and `002_postgis_target.sql` are untested locally; `X-Demo-Role` is strictly `offline_demo` only; `LICENSE` is a pending-team-decision placeholder; external guidance sources are `metadata_only_pending_specialist_review`.
+1. **No real-world training or Indian holdout evaluation:** Active baselines are uncalibrated spectral
+   heuristics (`is_trained_model: false`). PyTorch/GPU and real licensed labels (e.g., Jasansky et al.
+   2024, Zenodo `14195737`) are not present in this offline sandbox.
+2. **No real cached satellite imagery yet:** All bundled scenes under `data/demo/` are `synthetic_demo`;
+   run `scripts/fetch_singrauli_demo.py --dry-run` / `--download` outside the offline sandbox.
+3. **API pipeline integration pending:** `services/api/app/services/pipeline.py` still calls
+   `SpectralBaselineAdapter` / `screen_forest_disturbance` directly and can be updated to adopt
+   `InferencePipeline`, `evaluate_temporal_persistence()`, `evaluate_receptor_overlays()`,
+   `render_quality_png()`, and `transform_geometry_crs()` (clearing the last Shapely warning at line 201).
+4. **Frontend UI & dev-only npm advisories:** `apps/web/src/features/` screens (MapLibre swipe map,
+   case detail/review drawer, evidence export/verify UI, MCDA comparison, recovery task board, Recharts
+   monitoring timeline) and expanded `types.ts` remain for the frontend agent. Prod `npm audit --omit=dev`
+   is 0 vulnerabilities; full `npm audit` has 5 dev-only advisories (`vitest`/`jsdom`) and `recharts@2.15.4`
+   deprecation notice.
+5. **Infra & licensing:** `docker-compose.yml` and `002_postgis_target.sql` untested locally;
+   `LICENSE` pending team decision; external guidance sources are `metadata_only_pending_specialist_review`.
 
 ---
 
 ## 6. Instructions for the Next Coding Agents
 
-1. **Before writing code:** Read [`AGENTS.md`](../AGENTS.md), [`docs/TerraShield_Master_Coding_Agent_Prompt.md`](TerraShield_Master_Coding_Agent_Prompt.md), [`docs/implementation-roadmap.md`](implementation-roadmap.md), and this file.
-2. **Contract changes:** Whenever modifying `services/api/app/domain/{enums,schemas}.py` or `routes.py`, re-run `uv run python scripts/export_openapi.py`, update `apps/web/src/api/types.ts`, update `docs/api-contract.md`, and run `uv run pytest -v`.
-3. **Recommended next agent tasks:**
-   - **ML & Evaluation agent:** Download and verify license terms for Jasansky et al. (2024) labels (Zenodo 14195737); build dataset adapter using `align_categorical_mask()` and `ml/splits/spatial.py` (keeping an isolated Indian holdout); train compact 6-band U-Net only if compute/data allow, and benchmark vs `spectral-baseline-screen` with `ml/evaluate/metrics.py`.
-   - **API / Integration agent:** Wire `evaluate_temporal_persistence()`, `evaluate_receptor_overlays()`, `render_quality_png()`, and `compute_image_overlay_bounds_wgs84()` into `services/api/app/services/pipeline.py`, and switch line 201 to `transform_geometry_crs()` to clear the final Shapely warning.
-   - **Frontend agent:** Expand `apps/web/src/api/types.ts` and `client.ts` against `docs/openapi.json`; build the MapLibre GL JS layer/swipe viewer (`features/map/`), case detail & review panel (`features/cases/`), recommendations/MCDA table (`features/recommendations/`), and recovery/monitoring UI (`features/recovery/`). Review Recharts v3 and Vitest/jsdom upgrades in a dedicated dependency PR.
-   - **Optional live data step (outside offline sandbox):** Run `uv run python scripts/fetch_singrauli_demo.py --dry-run` and `--download --max-scenes 1` to cache real public Sentinel-2 L2A imagery into `data/raw/cache/` and verify actual `raster:bands` scale/offset and cloud cover.
-4. **Local setup & verification commands:**
+1. **Read first:** [`AGENTS.md`](../AGENTS.md), [`docs/TerraShield_Master_Coding_Agent_Prompt.md`](TerraShield_Master_Coding_Agent_Prompt.md), [`docs/implementation-roadmap.md`](implementation-roadmap.md), and this file.
+2. **Recommended next tasks:**
+   - **API / Backend / Evidence agent:** Wire `ml/infer/pipeline.py:InferencePipeline`, `evaluate_temporal_persistence()`, `evaluate_receptor_overlays()`, `render_quality_png()`, and `compute_image_overlay_bounds_wgs84()` into `services/api/app/services/pipeline.py`, replace `shapely.ops.transform` at line 201 with `transform_geometry_crs()`, and confirm `docs/openapi.json` stays synced.
+   - **Frontend agent:** Expand `apps/web/src/api/types.ts` and `client.ts` against `docs/openapi.json`, then implement MapLibre GL JS swipe/layers (`features/map/`), case detail & review panel (`features/cases/`), recommendations & MCDA table (`features/recommendations/`), and recovery/monitoring charts (`features/recovery/`).
+   - **ML follow-up (with network + optional GPU):** Verify CC BY-SA 4.0 terms for Jasansky et al. (2024), pair labels with matched Sentinel-2 L2A scenes via `scripts/fetch_singrauli_demo.py` / `ml/datasets/loader.py`, run `ml/train/train_linear_baseline.py` or `ml/train/train_mine_unet.py`, and report measured holdout metrics (plus ECE) in `docs/evaluation.md` without overwriting `not_evaluated` until actually measured.
+   - **Restoration / QA agent:** Expand specialist-review checklists, run offline end-to-end tests, and review dev-only npm advisory upgrades.
+3. **Verification commands:**
    ```bash
-   cp .env.example .env
-   uv sync --extra dev --extra signing
-   uv run python scripts/seed_demo.py
    uv run ruff check services geospatial ml restoration evidence scripts tests
    uv run pytest -v
-   uv run uvicorn app.main:app --app-dir services/api --reload --port 8000
+   uv run python ml/evaluate/run_benchmark.py
+   uv run python scripts/export_openapi.py
    # Frontend (use npm.cmd on Windows PowerShell if npm.ps1 is blocked):
-   cd apps/web && npm ci && npm run typecheck && npm test && npm run build
+   cd apps/web && npm run typecheck && npm test && npm run build
    ```
-5. **Commit hygiene:** Exclude `.env`, `*.pem`, `*.key`, `*.db`, checkpoints, `data/raw/*`, `data/processed/*`, `data/runtime/*`, `data/exports/*`, `.venv/`, and `node_modules/`. Record every change in `CHANGELOG.md` and push cleanly to `https://github.com/Eurt-labs/TerraShield.git`.

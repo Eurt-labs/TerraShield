@@ -25,7 +25,7 @@
 | Hash-chained audit log | **Implemented** | Append-only SHA-256 chained events verified via `/api/v1/cases/{id}/audit` |
 | Deterministic restoration engine | **Implemented** | Hard gates before rules, source registry, BM25 retrieval, MCDA ranking, draft plans, monitoring checks |
 | Web frontend shell (`apps/web/`) | **Foundation shell** | Accessible React + TypeScript + Vite workspace wired to live API; MapLibre swipe/charts planned |
-| Trained 6-band U-Net / Siamese CD | **Planned (P1)** | Interface ready (`ml/infer/base.py`); no checkpoint bundled or evaluated |
+| Trained 6-band U-Net / Siamese CD | **Interfaces & CLI ready (P1)** | `ml/infer/{base,mine_unet,linear_baseline,pipeline}.py` + `ml/train/` + `ml/evaluate/run_benchmark.py`; **no trained checkpoint bundled** and real Indian holdout not yet evaluated |
 | Sentinel-1 SAR / RAG LLM | **Planned (P1)** | LLM disabled by default (`LLM_PROVIDER=disabled`) |
 | Waste dumps / riverbed / carbon | **Future research (P2)** | Explicitly out of P0 scope |
 

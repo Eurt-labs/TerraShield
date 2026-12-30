@@ -3,6 +3,37 @@
 All notable changes to TerraShield 2.0 are recorded in this file and tracked via git history at
 https://github.com/Eurt-labs/TerraShield.git.
 
+## [0.3.0-ml] — 2026-12-30
+
+### Added
+- **Datasets & provenance (`ml/datasets/`):** Added researched public dataset catalog (`catalog.py`:
+  Jasansky 2024, Maus 2022, Tang 2023, Hansen GFC 2025, Dynamic World V1, ESA WorldCover 2021,
+  Ukraine forest CD, Sentinel-2 L2A Earth Search — all `is_legal_boundary=False`, `downloaded=False`)
+  and safe chip/benchmark loaders (`loader.py`, `allow_pickle=False`, train-split-only normalization).
+- **Spatial split verification (`ml/splits/spatial.py`):** Added `verify_no_spatial_leakage()`
+  (shared `block_key`, `site_id`, and overlapping bbox checks) and SHA-256 `save_split_manifest()`.
+- **Model interfaces, baselines & pipeline (`ml/infer/`):** Added `ForestDisturbanceDetector`,
+  `ForestBaselineAdapter` (with optional `prior_forest_mask` + multi-epoch persistence),
+  `load_verified_checkpoint_manifest()` (SHA-256 + band-order + contract checks), safe pure-NumPy
+  `NumpyLogisticMineAdapter` (`linear_baseline.py`), optional PyTorch `CompactUNet6Band`,
+  `SiameseChangeUNet`, `sliding_window_blend_2d()`, and `UNetMineSegmentationAdapter`
+  (`mine_unet.py`, `TORCH_AVAILABLE=False` graceful guard, `weights_only=True`), and unified
+  `InferencePipeline` (`pipeline.py`).
+- **Training & losses (`ml/train/`):** Added masked BCE/Dice loss helpers (`losses.py`), safe
+  zero-pickle pure-NumPy trainer (`train_linear_baseline.py`), and PyTorch CLI trainer
+  (`train_mine_unet.py`).
+- **Evaluation & calibration (`ml/evaluate/`):** Added `compute_expected_calibration_error()`,
+  `calibrate_threshold_on_val()`, `evaluate_scene_collection()`, and `run_benchmark.py` writing
+  `latest_synthetic_verification.json` (`real_world_accuracy_evaluated: false`).
+- **Model cards & tests:** Added `ml/model_cards/forest-baseline-v1.md`,
+  `ml/model_cards/unet-6band-planned.md`, and `tests/test_ml_pipeline.py` (30 total pytest tests).
+
+### Fixed
+- **`ml/evaluate/metrics.py`:** Made `cc_label` structuring element rank-aware so 1D validation
+  probability arrays (used by `calibrate_threshold_on_val`) and 2D rasters both work cleanly.
+- **`ml/datasets/loader.py`:** Aligned synthetic reference masks from source 20x20 transform onto
+  snapped `TargetGrid` via nearest-neighbor resampling, fixing a 1-pixel bbox-snap offset.
+
 ## [0.2.0-geospatial] — 2026-12-30
 
 ### Added

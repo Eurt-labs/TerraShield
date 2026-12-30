@@ -3,7 +3,7 @@
 **Date:** 30 December 2026  
 **Role Completed:** Backend & Cybersecurity Engineer (`v0.4.0-backend-security`, following AI/ML `v0.3.0-ml`, Geospatial `v0.2.0-geospatial`, and Lead Architect `v0.1.0-foundation`)  
 **Repository:** `https://github.com/Eurt-labs/TerraShield.git` (`main`)  
-**Commit Chain:** `81024d5` → `8fa88e0` (`v0.1.0`) → `38a4193` (`v0.2.0`) → `7bd9cd7` (`v0.3.0`) → `v0.4.0-backend-security`  
+**Commit Chain:** `81024d5` → `8fa88e0` (`v0.1.0`) → `38a4193` (`v0.2.0`) → `7bd9cd7` (`v0.3.0`) → `41125a1` / `608bdfb` (`v0.4.0-backend-security`)  
 
 > **Mandatory Truthfulness Rule:** All bundled demo imagery under `data/demo/` is `synthetic_demo`,
 > active detectors are uncalibrated spectral heuristics (`is_trained_model: false`, `calibrated: false`),
@@ -64,7 +64,7 @@
 
 ---
 
-## 2. Files Created & Modified in Backend/Security Phase (`7bd9cd7..HEAD`)
+## 2. Files Created & Modified in Backend/Security Phase (`7bd9cd7..608bdfb`)
 
 ### Created Files
 - `services/api/app/api/security.py` — rate limiter, filename/text sanitizers, safe JSON logging
@@ -97,9 +97,10 @@
 ## 4. Verification Results
 
 - **Ruff:** `All checks passed!` (exit 0)
-- **Pytest:** **34 passed, 3 warnings in 6.98s** (0 Shapely warnings; 3 remaining are Starlette `httpx`, `HTTP_422_UNPROCESSABLE_ENTITY` deprecation, and intentional duplicate-ZIP test warning)
-- **OpenAPI:** **34 paths / 39 HTTP operations** in `docs/openapi.json`
-- Note: `apps/web/` was not modified in this phase; existing frontend types remain backwards-compatible.
+- **Pytest:** **34 passed, 3 warnings in 6.67s** (0 Shapely warnings; 3 remaining are Starlette `httpx`, `HTTP_422_UNPROCESSABLE_ENTITY` deprecation, and intentional duplicate-ZIP test warning)
+- **OpenAPI:** **34 paths / 39 HTTP operations** in `docs/openapi.json` (zero diff on re-export)
+- **Lockfile & secrets:** `uv lock --check` passed (90 packages resolved); `git ls-files` and `git grep` secret/restricted-data scans returned 0 matches
+- **Frontend (`apps/web/`, unmodified in `v0.4.0`):** `npm.cmd run typecheck` passed, `vitest run` **1/1 passed** (`2.48s`), `vite build` passed (`1.03s`)
 
 ---
 

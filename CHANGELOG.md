@@ -36,6 +36,12 @@ https://github.com/Eurt-labs/TerraShield.git.
   and `/audit` (`403` for `demo_viewer`); enforced `lat`/`lon` pair consistency on field observations.
 - Replaced deprecated `HTTP_413_REQUEST_ENTITY_TOO_LARGE` with `HTTP_413_CONTENT_TOO_LARGE`.
 
+### Handoff & Verification (2026-12-30)
+- Pinned exact backend/security commit references (`41125a1` / `608bdfb`) in `docs/HANDOFF.md` and
+  recorded final measured verification across backend (`ruff` passed, `pytest` `34 passed, 3 warnings in 6.67s`,
+  OpenAPI `34 paths / 39 HTTP operations` zero drift), `uv lock --check` (90 packages), frontend
+  (`typecheck` exit 0, Vitest `1/1 passed`, `vite build` `1.03s`), and clean secret/restricted-data scans.
+
 ## [0.3.0-ml] — 2026-12-30
 
 ### Added

@@ -10,7 +10,8 @@ https://github.com/Eurt-labs/TerraShield.git.
 - Repeatable browser acceptance test for Singrauli from analysis through monitoring recurrence
   and case reopening, with an isolated database and labeled synthetic follow-up.
 
-- Linked the narrated Windows walkthrough from the README with a clickable video preview.
+- Embedded the narrated Windows walkthrough in the GitHub README with inline playback
+  and a separate download link for the original 1080p MP4.
 - Singrauli offline Sentinel-2 L2A comparison, map date controls, reproducible clipping script,
   source metadata and an API regression test comparing the overview and case images.
 

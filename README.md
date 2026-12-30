@@ -14,12 +14,12 @@
 
 ## Video walkthrough
 
-[![Play the TerraShield Windows tutorial, from startup to recovery monitoring](docs/tutorial-preview.jpg)](https://raw.githubusercontent.com/Eurt-labs/TerraShield/main/TerraShield-Step-by-Step.mp4)
+Start TerraShield on Windows after [initial setup](#prerequisites), then follow a synthetic
+case through analysis, evidence verification, recovery planning and monitoring.
 
-[**▶ Watch the narrated tutorial**](https://raw.githubusercontent.com/Eurt-labs/TerraShield/main/TerraShield-Step-by-Step.mp4) · [Download MP4](TerraShield-Step-by-Step.mp4?raw=true) · 5 min 20 sec · English · 1080p
+**Press play and unmute for English narration.** · 5 min 20 sec · [Download the original MP4 (1080p)](TerraShield-Step-by-Step.mp4?raw=true)
 
-Follow a synthetic case through analysis, evidence verification, recovery planning and monitoring.
-The walkthrough starts with the Windows launch commands after [initial setup](#prerequisites).
+https://github.com/user-attachments/assets/8cd8bcde-4263-461a-8891-e25a901c40a6
 
 ## Singrauli satellite comparison
 

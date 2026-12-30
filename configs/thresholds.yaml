@@ -42,6 +42,8 @@ baseline_forest_disturbance:
   before_ndvi_min: 0.45
   ndvi_delta_max: -0.20
   nbr_delta_max: -0.15
+  # Exclude open/seasonal water (MNDWI) so flooding is not flagged as forest clearing
+  after_mndwi_max: 0.10
   min_component_pixels: 4
 
 # Review-priority heuristic weights (NOT a probability of illegality or crime).

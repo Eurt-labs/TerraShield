@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import logging
 import re
 import threading
@@ -10,7 +11,16 @@ from collections import deque
 from pathlib import Path
 
 _SAFE_FILENAME_RE = re.compile(r"[^A-Za-z0-9._-]+")
+_SAFE_REQ_ID_RE = re.compile(r"[^A-Za-z0-9._-]+")
 logger = logging.getLogger("terrashield.api")
+
+
+def sanitize_request_id(raw: str | None) -> str | None:
+    """Strip unsafe characters from incoming X-Request-ID values to prevent log/header injection."""
+    if not raw:
+        return None
+    cleaned = _SAFE_REQ_ID_RE.sub("", str(raw))[:64]
+    return cleaned or None
 
 
 def sanitize_download_filename(filename: str) -> str:
@@ -69,14 +79,18 @@ def log_http_event(
     duration_ms: float,
     actor_role: str | None = None,
 ) -> None:
-    """Emit structured log entry containing non-sensitive operational fields only."""
+    """Emit safely serialized structured JSON log entry with non-sensitive fields only."""
     logger.info(
-        '{"event":"http_request","request_id":"%s","method":"%s","path":"%s",'
-        '"status":%d,"duration_ms":%.2f,"actor_role":"%s"}',
-        request_id,
-        method,
-        path,
-        status_code,
-        duration_ms,
-        actor_role or "anonymous",
+        json.dumps(
+            {
+                "event": "http_request",
+                "request_id": request_id,
+                "method": method,
+                "path": sanitize_free_text(path, max_len=240),
+                "status": int(status_code),
+                "duration_ms": round(float(duration_ms), 2),
+                "actor_role": actor_role or "anonymous",
+            },
+            separators=(",", ":"),
+        )
     )

@@ -204,6 +204,7 @@ def screen_forest_disturbance(
     before_ndvi_min = float(cfg.get("before_ndvi_min", 0.45))
     ndvi_max = float(cfg.get("ndvi_delta_max", -0.20))
     nbr_max = float(cfg.get("nbr_delta_max", -0.15))
+    after_mndwi_max = float(cfg.get("after_mndwi_max", 0.10))
 
     d_ndvi = deltas["ndvi"]
     d_nbr = deltas["nbr"]
@@ -218,8 +219,10 @@ def screen_forest_disturbance(
             & base_veg
             & np.isfinite(d_ndvi)
             & np.isfinite(d_nbr)
+            & np.isfinite(after.mndwi)
             & (d_ndvi <= ndvi_max)
             & (d_nbr <= nbr_max)
+            & (after.mndwi <= after_mndwi_max)
         )
     return mask.astype(bool)
 

@@ -13,7 +13,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 
 from app.api.routes import router as api_router
-from app.api.security import SlidingWindowRateLimiter, log_http_event
+from app.api.security import SlidingWindowRateLimiter, log_http_event, sanitize_request_id
 from app.config import Settings, get_settings
 from app.domain.schemas import ErrorEnvelope
 from app.jobs.runner import BoundedJobRunner
@@ -59,7 +59,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 
     app = FastAPI(
         title="TerraShield 2.0 API",
-        version="0.5.0",
+        version="1.0.0",
         description=(
             "Environmental Crime & Recovery Intelligence modular monolith API. "
             "Decision-support research prototype — detected land-cover changes are "
@@ -86,7 +86,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 
     @app.middleware("http")
     async def security_rate_limit_and_logging(request: Request, call_next):
-        req_id = request.headers.get("X-Request-ID") or f"req-{uuid.uuid4().hex[:12]}"
+        req_id = sanitize_request_id(request.headers.get("X-Request-ID")) or f"req-{uuid.uuid4().hex[:12]}"
         request.state.request_id = req_id
         t0 = time.perf_counter()
 
@@ -173,7 +173,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     async def validation_exc_handler(request: Request, exc: RequestValidationError) -> JSONResponse:
         return _error_response(
             request,
-            status.HTTP_422_UNPROCESSABLE_ENTITY,
+            status.HTTP_422_UNPROCESSABLE_CONTENT,
             "VALIDATION_ERROR",
             "Request payload failed schema validation.",
             details={"errors": [{"loc": list(e["loc"]), "msg": e["msg"]} for e in exc.errors()]},

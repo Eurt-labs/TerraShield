@@ -83,7 +83,7 @@ def get_current_actor(
                 status_code=status.HTTP_400_BAD_REQUEST,
                 detail=f"Unknown demo role: {role_val}",
             ) from exc
-        actor_id = (x_demo_actor or f"demo-{role.value}").strip()[:64]
+        actor_id = "".join(ch for ch in (x_demo_actor or f"demo-{role.value}") if ord(ch) >= 32 and ch not in {'"', '\\'}).strip()[:64] or f"demo-{role.value}"
         return ActorContext(actor_id=actor_id, role=role, is_demo_identity=True)
 
     raise HTTPException(

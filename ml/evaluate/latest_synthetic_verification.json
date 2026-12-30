@@ -1,5 +1,5 @@
 {
-  "generated_at": "2026-12-30T14:14:37.725267Z",
+  "generated_at": "2026-12-30T15:39:42.424277Z",
   "evaluation_kind": "synthetic_code_verification_only",
   "real_world_accuracy_evaluated": false,
   "warning": "Measured exclusively on bundled synthetic_demo fixtures (toy_grid, forest_persistence, hard_negative) to verify code logic, masking, and metrics. DO NOT cite these numbers as real-world satellite detection accuracy.",
@@ -31,7 +31,7 @@
       "f1": 0.9,
       "iou": 0.8334,
       "mean_valid_coverage_fraction": 0.7035,
-      "mean_runtime_ms": 0.24
+      "mean_runtime_ms": 0.54
     },
     "per_scene": [
       {
@@ -41,7 +41,7 @@
         "windows": "2019-11-01..2019-11-30 vs 2026-11-01..2026-11-30",
         "data_origin": "synthetic_demo",
         "is_trained_model": false,
-        "runtime_ms": 0.28,
+        "runtime_ms": 0.6,
         "note": "Exact 4x400m2=0.16ha block + 2 isolated noisy pixels + SCL=9 cloud corner.",
         "metrics": {
           "evaluated": true,
@@ -72,7 +72,7 @@
         "windows": "2019-11-01..2019-11-30 vs 2026-11-01..2026-11-30",
         "data_origin": "synthetic_demo",
         "is_trained_model": false,
-        "runtime_ms": 0.19,
+        "runtime_ms": 0.48,
         "note": "Hard negative: seasonal water (high MNDWI) + SCL=3 cloud shadow (0 FP expected).",
         "metrics": {
           "evaluated": true,
@@ -126,7 +126,7 @@
       "f1": 1.0,
       "iou": 1.0,
       "mean_valid_coverage_fraction": 0.7403,
-      "mean_runtime_ms": 0.29
+      "mean_runtime_ms": 0.7
     },
     "per_scene": [
       {
@@ -136,7 +136,7 @@
         "windows": "2019-11-01..2019-11-30 vs 2025-11-01..2025-11-30",
         "data_origin": "synthetic_demo",
         "is_trained_model": false,
-        "runtime_ms": 0.29,
+        "runtime_ms": 0.7,
         "persistence": {
           "status": "persistent_disturbance",
           "followup_coverage_fraction": 1.0,

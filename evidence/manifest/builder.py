@@ -230,6 +230,7 @@ def verify_evidence_bundle(
 
         manifest = json.loads(raw_manifest.decode("utf-8"))
         listed_paths: set[str] = set()
+        actual_streamed_total = len(raw_manifest)
 
         for entry in manifest.get("files", []):
             rel_path = entry["path"]
@@ -247,6 +248,22 @@ def verify_evidence_bundle(
                     chunk = member.read(CHUNK_SIZE)
                     if not chunk:
                         break
+                    actual_streamed_total += len(chunk)
+                    if actual_streamed_total > max_total_uncompressed_bytes:
+                        rejected.append(f"<zip_bomb_limit_exceeded:{rel_path}>")
+                        return {
+                            "verified": False,
+                            "status": "failed",
+                            "checked_files": checked_files,
+                            "mismatched_files": mismatched,
+                            "missing_files": missing,
+                            "unexpected_files": unexpected,
+                            "rejected_paths": rejected,
+                            "signature_checked": False,
+                            "signature_valid": None,
+                            "manifest_sha256_computed": manifest_sha,
+                            "checked_at": now,
+                        }
                     h.update(chunk)
                     size += len(chunk)
             checked_files += 1
@@ -260,13 +277,16 @@ def verify_evidence_bundle(
         if "manifest.sig.json" in present_names and public_key_pem is not None:
             from evidence.sign.ed25519 import verify_signature_bytes
 
-            sig_obj = json.loads(zf.read("manifest.sig.json").decode("utf-8"))
             sig_checked = True
-            sig_valid = verify_signature_bytes(
-                canonical_payload=raw_manifest,
-                signature_b64=sig_obj["signature_b64"],
-                public_key_pem=public_key_pem,
-            )
+            try:
+                sig_obj = json.loads(zf.read("manifest.sig.json").decode("utf-8"))
+                sig_valid = verify_signature_bytes(
+                    canonical_payload=raw_manifest,
+                    signature_b64=sig_obj["signature_b64"],
+                    public_key_pem=public_key_pem,
+                )
+            except (KeyError, TypeError, ValueError, json.JSONDecodeError):
+                sig_valid = False
 
     verified = (
         not mismatched

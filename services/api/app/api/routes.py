@@ -140,19 +140,19 @@ def _parse_bbox(raw: str | None) -> tuple[float, float, float, float] | None:
     parts = [p.strip() for p in raw.split(",")]
     if len(parts) != 4:
         raise HTTPException(
-            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
             detail="bbox must contain 4 comma-separated floats: minLon,minLat,maxLon,maxLat.",
         )
     try:
         minx, miny, maxx, maxy = (float(p) for p in parts)
     except ValueError as exc:
         raise HTTPException(
-            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
             detail="bbox values must be numeric.",
         ) from exc
     if minx >= maxx or miny >= maxy:
         raise HTTPException(
-            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
             detail="bbox must satisfy minLon < maxLon and minLat < maxLat.",
         )
     return (minx, miny, maxx, maxy)
@@ -212,8 +212,8 @@ def _tag_actor(request: Request, actor: ActorContext) -> ActorContext:
 
 
 @router.get("/health", tags=["system"])
-def health() -> dict[str, str]:
-    return {"status": "ok", "service": "terrashield-api", "version": "0.4.0"}
+def health(request: Request) -> dict[str, str]:
+    return {"status": "ok", "service": "terrashield-api", "version": request.app.version}
 
 
 @router.get("/ready", tags=["system"])
@@ -236,13 +236,14 @@ def ready(request: Request, settings: Settings = Depends(get_settings)) -> dict[
 
 
 @router.get("/api/v1/config/public", tags=["system"])
-def public_config(settings: Settings = Depends(get_settings)) -> dict[str, Any]:
+def public_config(request: Request, settings: Settings = Depends(get_settings)) -> dict[str, Any]:
     defaults = settings.load_yaml("./configs/defaults.yaml")
+    rec_mode = getattr(getattr(request.app.state, "rec_service", None), "mode", settings.recommendation_mode)
     return {
         "app_name": defaults.get("app_name", "TerraShield"),
         "tagline": defaults.get("tagline", "Detect Change. Verify Evidence. Guide Recovery."),
         "app_mode": settings.app_mode,
-        "recommendation_mode": settings.recommendation_mode,
+        "recommendation_mode": rec_mode,
         "llm_enabled": settings.llm_provider != "disabled",
         "evidence_signing_enabled": settings.evidence_signing_enabled,
         "demo_auth_enabled": settings.demo_auth_enabled and settings.app_mode == "offline_demo",
@@ -336,13 +337,13 @@ def search_scenes(
     try:
         validate_aoi_geojson(payload.aoi.model_dump(), max_area_km2=settings.max_aoi_km2)
     except AOIValidationError as exc:
-        raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail=str(exc)) from exc
+        raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_CONTENT, detail=str(exc)) from exc
 
     if (payload.before.end - payload.before.start).days > settings.max_window_days or (
         payload.after.end - payload.after.start
     ).days > settings.max_window_days:
         raise HTTPException(
-            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
             detail=f"Date window exceeds max_window_days ({settings.max_window_days}).",
         )
 
@@ -403,13 +404,13 @@ def create_analysis(
     try:
         validate_aoi_geojson(payload.aoi.model_dump(), max_area_km2=settings.max_aoi_km2)
     except AOIValidationError as exc:
-        raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail=str(exc)) from exc
+        raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_CONTENT, detail=str(exc)) from exc
 
     if (payload.before.end - payload.before.start).days > settings.max_window_days or (
         payload.after.end - payload.after.start
     ).days > settings.max_window_days:
         raise HTTPException(
-            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
             detail=f"Date window exceeds max_window_days ({settings.max_window_days}).",
         )
 
@@ -689,7 +690,7 @@ def add_observation(
     require_permission(actor, "submit_field_observation")
     if (payload.latitude is None) != (payload.longitude is None):
         raise HTTPException(
-            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
             detail="latitude and longitude must both be provided or both omitted.",
         )
     repo = _repo(request)
@@ -783,6 +784,8 @@ def download_artifact(
         case = repo.get_case(art["case_id"])
         if case and not _case_visible_to(actor, case):
             raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Artifact not found.")
+    elif not _origin_visible_to(actor, art.get("data_origin")):
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Artifact not found.")
     target = Path(art["storage_path"]).resolve()
     data_root = settings.resolve_path(settings.data_root)
     export_root = settings.resolve_path(settings.runtime_export_dir)
@@ -875,7 +878,7 @@ async def verify_uploaded_bundle(
         )
     if not content:
         raise HTTPException(
-            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
             detail="Uploaded file is empty.",
         )
 
@@ -892,7 +895,7 @@ async def verify_uploaded_bundle(
             )
         except Exception as exc:  # noqa: BLE001
             raise HTTPException(
-                status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+                status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
                 detail=f"Uploaded file is not a valid ZIP archive: {str(exc)[:160]}",
             ) from exc
     finally:

@@ -1,12 +1,17 @@
-"""AOI GeoJSON validation, geodesic area computation, and URL allowlist checks."""
+"""AOI GeoJSON validation, geodesic area computation, CRS transforms, and URL allowlist checks."""
 
 from __future__ import annotations
 
+import hashlib
+import json
 from typing import Any
 from urllib.parse import urlparse
 
-from pyproj import CRS, Geod
+import numpy as np
+import shapely
+from pyproj import CRS, Geod, Transformer
 from shapely.geometry import MultiPolygon, Polygon, shape
+from shapely.geometry.base import BaseGeometry
 
 _WGS84_GEOD = Geod(ellps="WGS84")
 
@@ -15,10 +20,30 @@ class AOIValidationError(ValueError):
     """Raised when an AOI geometry or provider URL violates safety constraints."""
 
 
+def transform_geometry_crs(geom: BaseGeometry, transformer: Transformer) -> BaseGeometry:
+    """Reproject a Shapely geometry using Shapely 2.x vectorized transform (no deprecation)."""
+    if geom.is_empty:
+        return geom
+
+    def _transform_coords(coords: np.ndarray) -> np.ndarray:
+        x, y = transformer.transform(coords[:, 0], coords[:, 1])
+        if coords.shape[1] > 2:
+            return np.column_stack([x, y, coords[:, 2:]])
+        return np.column_stack([x, y])
+
+    return shapely.transform(geom, _transform_coords, include_z=geom.has_z)
+
+
 def compute_geodesic_area_m2(geom: Polygon | MultiPolygon) -> float:
     """Compute surface area in square metres on the WGS84 ellipsoid."""
     area, _ = _WGS84_GEOD.geometry_area_perimeter(geom)
     return abs(float(area))
+
+
+def compute_aoi_hash(aoi_geojson: dict[str, Any]) -> str:
+    """Deterministic SHA-256 digest of a canonicalized GeoJSON geometry."""
+    canonical = json.dumps(aoi_geojson, sort_keys=True, separators=(",", ":"), allow_nan=False)
+    return hashlib.sha256(canonical.encode("utf-8")).hexdigest()
 
 
 def validate_ring_closure(ring: list[list[float]]) -> None:
@@ -33,6 +58,8 @@ def validate_ring_closure(ring: list[list[float]]) -> None:
         if len(pt) < 2:
             raise AOIValidationError("Invalid coordinate tuple.")
         lon, lat = float(pt[0]), float(pt[1])
+        if not np.isfinite(lon) or not np.isfinite(lat):
+            raise AOIValidationError("AOI coordinates must be finite numbers.")
         if not (-180.0 <= lon <= 180.0) or not (-90.0 <= lat <= 90.0):
             raise AOIValidationError(f"Coordinate out of EPSG:4326 range: [{lon}, {lat}].")
 
@@ -81,6 +108,40 @@ def validate_aoi_geojson(
     return geom, area_km2, bbox
 
 
+def validate_geojson_feature_collection(
+    payload: dict[str, Any],
+    *,
+    max_features: int = 500,
+    max_area_km2: float = 250.0,
+) -> list[dict[str, Any]]:
+    """Validate an imported GeoJSON FeatureCollection safely for context/AOI ingestion."""
+    if not isinstance(payload, dict) or payload.get("type") != "FeatureCollection":
+        raise AOIValidationError("Expected a GeoJSON FeatureCollection object.")
+    features = payload.get("features")
+    if not isinstance(features, list) or not features:
+        raise AOIValidationError("FeatureCollection must contain a non-empty 'features' list.")
+    if len(features) > max_features:
+        raise AOIValidationError(
+            f"FeatureCollection has {len(features)} features; max allowed is {max_features}."
+        )
+    validated: list[dict[str, Any]] = []
+    for idx, feat in enumerate(features):
+        if not isinstance(feat, dict) or feat.get("type") != "Feature":
+            raise AOIValidationError(f"Invalid Feature object at index {idx}.")
+        geom_raw = feat.get("geometry")
+        if not isinstance(geom_raw, dict):
+            raise AOIValidationError(f"Missing geometry in Feature at index {idx}.")
+        gtype = geom_raw.get("type")
+        if gtype in {"Polygon", "MultiPolygon"}:
+            validate_aoi_geojson(geom_raw, max_area_km2=max_area_km2, min_area_ha=0.001)
+        else:
+            parsed = shape(geom_raw)
+            if parsed.is_empty or not parsed.is_valid:
+                raise AOIValidationError(f"Invalid {gtype} geometry at Feature index {idx}.")
+        validated.append(feat)
+    return validated
+
+
 def infer_utm_crs(geom: Polygon | MultiPolygon) -> CRS:
     """Choose an appropriate UTM projected CRS from the geometry centroid."""
     centroid = geom.centroid
@@ -102,3 +163,8 @@ def validate_allowlisted_url(url: str, allowed_hosts: set[str]) -> str:
     if parsed.username or parsed.password:
         raise AOIValidationError("Credentials in URLs are prohibited.")
     return url
+
+
+def validate_redirect_url(url: str, allowed_hosts: set[str]) -> str:
+    """Validate an HTTP redirect target against HTTPS and the host allowlist."""
+    return validate_allowlisted_url(url, allowed_hosts)

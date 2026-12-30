@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
+from pathlib import Path
 from typing import Any
 
 import numpy as np
@@ -96,6 +97,65 @@ def compute_index_deltas(
         d[ok] = a_arr[ok] - b_arr[ok]
         deltas[name] = d
     return deltas, both_valid
+
+
+def summarize_index_stats(arr: np.ndarray, mask: np.ndarray | None = None) -> dict[str, float | int | None]:
+    """Compute safe summary statistics without NaN-slice warnings."""
+    data = np.asarray(arr, dtype=np.float32)
+    ok = np.isfinite(data)
+    if mask is not None:
+        ok &= np.asarray(mask, dtype=bool)
+    vals = data[ok]
+    if vals.size == 0:
+        return {"count": 0, "mean": None, "median": None, "std": None, "p10": None, "p90": None}
+    return {
+        "count": int(vals.size),
+        "mean": round(float(np.mean(vals)), 4),
+        "median": round(float(np.median(vals)), 4),
+        "std": round(float(np.std(vals)), 4),
+        "p10": round(float(np.percentile(vals, 10)), 4),
+        "p90": round(float(np.percentile(vals, 90)), 4),
+    }
+
+
+def save_index_rasters(
+    indices_before: SpectralIndices,
+    indices_after: SpectralIndices,
+    deltas: dict[str, np.ndarray],
+    grid: Any,
+    output_dir: Path,
+) -> dict[str, Path]:
+    """Write float32 index and delta GeoTIFFs for transparent audit and GIS inspection."""
+    from geospatial.preprocess.alignment import write_geotiff_cog
+
+    output_dir.mkdir(parents=True, exist_ok=True)
+    saved: dict[str, Path] = {}
+    for name in ("ndvi", "nbr", "ndmi", "mndwi", "bsi"):
+        saved[f"before_{name}"] = write_geotiff_cog(
+            output_dir / f"before_{name}.tif",
+            getattr(indices_before, name).astype(np.float32),
+            crs=grid.crs,
+            transform=grid.transform,
+            nodata=np.nan,
+            tags={"index": name, "epoch": "before"},
+        )
+        saved[f"after_{name}"] = write_geotiff_cog(
+            output_dir / f"after_{name}.tif",
+            getattr(indices_after, name).astype(np.float32),
+            crs=grid.crs,
+            transform=grid.transform,
+            nodata=np.nan,
+            tags={"index": name, "epoch": "after"},
+        )
+        saved[f"delta_{name}"] = write_geotiff_cog(
+            output_dir / f"delta_{name}.tif",
+            deltas[name].astype(np.float32),
+            crs=grid.crs,
+            transform=grid.transform,
+            nodata=np.nan,
+            tags={"index": f"delta_{name}", "formula": "after - before"},
+        )
+    return saved
 
 
 def screen_mine_candidate(

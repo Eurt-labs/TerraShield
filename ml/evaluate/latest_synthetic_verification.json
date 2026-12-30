@@ -1,0 +1,183 @@
+{
+  "generated_at": "2026-12-30T14:14:37.725267Z",
+  "evaluation_kind": "synthetic_code_verification_only",
+  "real_world_accuracy_evaluated": false,
+  "warning": "Measured exclusively on bundled synthetic_demo fixtures (toy_grid, forest_persistence, hard_negative) to verify code logic, masking, and metrics. DO NOT cite these numbers as real-world satellite detection accuracy.",
+  "mine_baseline_synthetic_verification": {
+    "evaluated": true,
+    "data_origin": "synthetic_demo",
+    "real_world_accuracy": false,
+    "model_id": "spectral-baseline-screen",
+    "model_version": "baseline-v1",
+    "scene_count": 2,
+    "micro": {
+      "tp": 4,
+      "fp": 2,
+      "fn": 0,
+      "tn": 644,
+      "precision": 0.6667,
+      "recall": 1.0,
+      "f1": 0.8,
+      "iou": 0.6667,
+      "dice": 0.8,
+      "pred_area_ha": 0.24,
+      "ref_area_ha": 0.16,
+      "area_error_ha": 0.08,
+      "fp_events": 2,
+      "fp_events_per_km2": 7.6923,
+      "valid_area_km2": 0.26
+    },
+    "macro": {
+      "f1": 0.9,
+      "iou": 0.8334,
+      "mean_valid_coverage_fraction": 0.7035,
+      "mean_runtime_ms": 0.24
+    },
+    "per_scene": [
+      {
+        "pair_id": "toy-grid-demo",
+        "task": "mine_candidate",
+        "region": "Synthetic Test Harness (EPSG:32644 \u2014 NOT a real site claim)",
+        "windows": "2019-11-01..2019-11-30 vs 2026-11-01..2026-11-30",
+        "data_origin": "synthetic_demo",
+        "is_trained_model": false,
+        "runtime_ms": 0.28,
+        "note": "Exact 4x400m2=0.16ha block + 2 isolated noisy pixels + SCL=9 cloud corner.",
+        "metrics": {
+          "evaluated": true,
+          "tp": 4,
+          "fp": 2,
+          "fn": 0,
+          "tn": 327,
+          "precision": 0.6667,
+          "recall": 1.0,
+          "f1": 0.8,
+          "iou": 0.6667,
+          "dice": 0.8,
+          "pred_area_ha": 0.24,
+          "ref_area_ha": 0.16,
+          "area_error_ha": 0.08,
+          "area_relative_error": 0.5,
+          "fp_events": 2,
+          "fp_events_per_km2": 15.015,
+          "valid_coverage_fraction": 0.7208,
+          "valid_area_km2": 0.1332,
+          "note": "Empty-union IoU/Dice convention returns 1.0 when both pred and ref are empty."
+        }
+      },
+      {
+        "pair_id": "synth-hard-negative-demo",
+        "task": "hard_negative",
+        "region": "Synthetic Test Harness (EPSG:32644 \u2014 NOT a real site claim)",
+        "windows": "2019-11-01..2019-11-30 vs 2026-11-01..2026-11-30",
+        "data_origin": "synthetic_demo",
+        "is_trained_model": false,
+        "runtime_ms": 0.19,
+        "note": "Hard negative: seasonal water (high MNDWI) + SCL=3 cloud shadow (0 FP expected).",
+        "metrics": {
+          "evaluated": true,
+          "tp": 0,
+          "fp": 0,
+          "fn": 0,
+          "tn": 317,
+          "precision": 1.0,
+          "recall": 1.0,
+          "f1": 1.0,
+          "iou": 1.0,
+          "dice": 1.0,
+          "pred_area_ha": 0.0,
+          "ref_area_ha": 0.0,
+          "area_error_ha": 0.0,
+          "area_relative_error": null,
+          "fp_events": 0,
+          "fp_events_per_km2": 0.0,
+          "valid_coverage_fraction": 0.6861,
+          "valid_area_km2": 0.1268,
+          "note": "Empty-union IoU/Dice convention returns 1.0 when both pred and ref are empty."
+        }
+      }
+    ]
+  },
+  "forest_baseline_synthetic_verification": {
+    "evaluated": true,
+    "data_origin": "synthetic_demo",
+    "real_world_accuracy": false,
+    "model_id": "spectral-forest-baseline",
+    "model_version": "forest-baseline-v1",
+    "scene_count": 1,
+    "micro": {
+      "tp": 13,
+      "fp": 0,
+      "fn": 0,
+      "tn": 329,
+      "precision": 1.0,
+      "recall": 1.0,
+      "f1": 1.0,
+      "iou": 1.0,
+      "dice": 1.0,
+      "pred_area_ha": 0.52,
+      "ref_area_ha": 0.52,
+      "area_error_ha": 0.0,
+      "fp_events": 0,
+      "fp_events_per_km2": 0.0,
+      "valid_area_km2": 0.1368
+    },
+    "macro": {
+      "f1": 1.0,
+      "iou": 1.0,
+      "mean_valid_coverage_fraction": 0.7403,
+      "mean_runtime_ms": 0.29
+    },
+    "per_scene": [
+      {
+        "pair_id": "synth-forest-persistence-demo",
+        "task": "forest_disturbance",
+        "region": "Synthetic Test Harness (EPSG:32644 \u2014 NOT a real site claim)",
+        "windows": "2019-11-01..2019-11-30 vs 2025-11-01..2025-11-30",
+        "data_origin": "synthetic_demo",
+        "is_trained_model": false,
+        "runtime_ms": 0.29,
+        "persistence": {
+          "status": "persistent_disturbance",
+          "followup_coverage_fraction": 1.0,
+          "persistent_pixel_count": 9,
+          "transient_pixel_count": 4,
+          "note": "Persistent decline confirmed across 1 follow-up epoch(s) (9/13 valid candidate pixels remained declined)."
+        },
+        "note": "3-epoch forest fixture: 9 persistent px (0.36 ha) + 4 transient px (0.16 ha).",
+        "metrics": {
+          "evaluated": true,
+          "tp": 13,
+          "fp": 0,
+          "fn": 0,
+          "tn": 329,
+          "precision": 1.0,
+          "recall": 1.0,
+          "f1": 1.0,
+          "iou": 1.0,
+          "dice": 1.0,
+          "pred_area_ha": 0.52,
+          "ref_area_ha": 0.52,
+          "area_error_ha": 0.0,
+          "area_relative_error": 0.0,
+          "fp_events": 0,
+          "fp_events_per_km2": 0.0,
+          "valid_coverage_fraction": 0.7403,
+          "valid_area_km2": 0.1368,
+          "note": "Empty-union IoU/Dice convention returns 1.0 when both pred and ref are empty."
+        }
+      }
+    ]
+  },
+  "india_holdout": {
+    "evaluated": false,
+    "precision": null,
+    "recall": null,
+    "f1": null,
+    "iou": null,
+    "dice": null,
+    "area_error_ha": null,
+    "fp_events_per_km2": null,
+    "reason": "No independent labeled Indian Sentinel-2 holdout dataset downloaded or annotated yet."
+  }
+}

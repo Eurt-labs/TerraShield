@@ -1,5 +1,5 @@
 {
-  "schema_version": "1.0",
+  "schema_version": "1.1",
   "generated_by": "scripts/seed_demo.py",
   "warning": "Contains SYNTHETIC demonstration fixtures only. No real satellite observations or real operator boundaries are bundled here.",
   "sites": [
@@ -90,6 +90,134 @@
           ]
         }
       }
+    },
+    {
+      "site_id": "synth-forest-persistence-demo",
+      "label": "Synthetic Forest Persistence Fixture (3-Epoch)",
+      "region": "Synthetic Test Harness (EPSG:32644 \u2014 NOT a real site claim)",
+      "data_origin": "synthetic_demo",
+      "description": "Three matched-season synthetic epochs testing prior_forest_mask alignment, persistent clearing (3x3 = 0.36 ha) vs transient recovery (2x2 = 0.16 ha), synthetic watercourse proximity, and missing concession boundary (unavailable).",
+      "bbox": [
+        82.494834,
+        24.044811,
+        82.498808,
+        24.048461
+      ],
+      "aoi_geojson": {
+        "type": "Polygon",
+        "coordinates": [
+          [
+            [
+              82.49876640015366,
+              24.044810643512864
+            ],
+            [
+              82.49880832997246,
+              24.048422294992417
+            ],
+            [
+              82.49487549625775,
+              24.04846075387828
+            ],
+            [
+              82.49483367636168,
+              24.04484909590866
+            ],
+            [
+              82.49876640015366,
+              24.044810643512864
+            ]
+          ]
+        ]
+      },
+      "recommended_before": {
+        "start": "2019-11-01",
+        "end": "2019-11-30"
+      },
+      "recommended_after": {
+        "start": "2025-11-01",
+        "end": "2025-11-30"
+      },
+      "monitoring_followup": {
+        "start": "2026-11-01",
+        "end": "2026-11-30"
+      },
+      "cached_scene_ids": [
+        "SYNTH-FOREST-2019",
+        "SYNTH-FOREST-2025",
+        "SYNTH-FOREST-2026"
+      ],
+      "boundary_note": "No concession or permit boundary attached; status remains 'unavailable' (never inferred as illegal).",
+      "prior_forest_mask_path": "forest_persistence/prior_forest_mask.tif",
+      "context_layers": [
+        {
+          "layer_id": "SYNTH-STREAM-01",
+          "layer_type": "watercourse",
+          "source_id": null,
+          "as_of": "2026-12-30",
+          "synthetic": true,
+          "redistribution_allowed": true,
+          "geojson_path": "forest_persistence/synthetic_watercourse.geojson"
+        }
+      ]
+    },
+    {
+      "site_id": "synth-hard-negative-demo",
+      "label": "Synthetic Hard-Negative & Cloud-Coverage Fixture",
+      "region": "Synthetic Test Harness (EPSG:32644 \u2014 NOT a real site claim)",
+      "data_origin": "synthetic_demo",
+      "description": "Hard-negative fixture testing MNDWI water-expansion exclusion from mine candidates, SCL=3 cloud-shadow masking, and an alternate 96%-cloudy July acquisition demonstrating insufficient_coverage and seasonal mismatch warnings.",
+      "bbox": [
+        82.514497,
+        24.044617,
+        82.518472,
+        24.048267
+      ],
+      "aoi_geojson": {
+        "type": "Polygon",
+        "coordinates": [
+          [
+            [
+              82.51842989465395,
+              24.04461686730232
+            ],
+            [
+              82.5184723740711,
+              24.048228486075995
+            ],
+            [
+              82.51453958192027,
+              24.04826744978805
+            ],
+            [
+              82.51449721242072,
+              24.044655824439133
+            ],
+            [
+              82.51842989465395,
+              24.04461686730232
+            ]
+          ]
+        ]
+      },
+      "recommended_before": {
+        "start": "2019-11-01",
+        "end": "2019-11-30"
+      },
+      "recommended_after": {
+        "start": "2026-11-01",
+        "end": "2026-11-30"
+      },
+      "monitoring_followup": {
+        "start": "2026-07-01",
+        "end": "2026-07-31"
+      },
+      "cached_scene_ids": [
+        "SYNTH-HARDNEG-2019",
+        "SYNTH-HARDNEG-2026",
+        "SYNTH-HARDNEG-CLOUDY-2026-07"
+      ],
+      "boundary_note": "No concession boundary attached; remains 'unavailable'."
     }
   ],
   "scenes": [
@@ -309,6 +437,664 @@
       "notes": [
         "SYNTHETIC FIXTURE ONLY \u2014 NOT genuine Sentinel-2 imagery.",
         "Reflectance uses scale=0.0001, offset=-0.1 matching Sentinel-2 Collection 1."
+      ]
+    },
+    {
+      "provider": "local_demo",
+      "collection": "synthetic-sentinel2-grid",
+      "item_id": "SYNTH-FOREST-2019",
+      "acquired_at": "2019-11-15T05:10:00Z",
+      "bbox": [
+        82.494834,
+        24.044811,
+        82.498808,
+        24.048461
+      ],
+      "geometry": {
+        "type": "Polygon",
+        "coordinates": [
+          [
+            [
+              82.49876640015366,
+              24.044810643512864
+            ],
+            [
+              82.49880832997246,
+              24.048422294992417
+            ],
+            [
+              82.49487549625775,
+              24.04846075387828
+            ],
+            [
+              82.49483367636168,
+              24.04484909590866
+            ],
+            [
+              82.49876640015366,
+              24.044810643512864
+            ]
+          ]
+        ]
+      },
+      "epsg": 32644,
+      "cloud_cover_percent": 0.0,
+      "processing_level": "SYNTHETIC_L2A_FIXTURE",
+      "native_resolution_m": {
+        "B02": 20,
+        "B03": 20,
+        "B04": 20,
+        "B08": 20,
+        "B11": 20,
+        "B12": 20,
+        "SCL": 20
+      },
+      "assets": {
+        "B02": {
+          "local_path": "forest_persistence/before_2019_B02.tif",
+          "scale": 0.0001,
+          "offset": -0.1,
+          "nodata": 0,
+          "native_resolution_m": 20
+        },
+        "B03": {
+          "local_path": "forest_persistence/before_2019_B03.tif",
+          "scale": 0.0001,
+          "offset": -0.1,
+          "nodata": 0,
+          "native_resolution_m": 20
+        },
+        "B04": {
+          "local_path": "forest_persistence/before_2019_B04.tif",
+          "scale": 0.0001,
+          "offset": -0.1,
+          "nodata": 0,
+          "native_resolution_m": 20
+        },
+        "B08": {
+          "local_path": "forest_persistence/before_2019_B08.tif",
+          "scale": 0.0001,
+          "offset": -0.1,
+          "nodata": 0,
+          "native_resolution_m": 20
+        },
+        "B11": {
+          "local_path": "forest_persistence/before_2019_B11.tif",
+          "scale": 0.0001,
+          "offset": -0.1,
+          "nodata": 0,
+          "native_resolution_m": 20
+        },
+        "B12": {
+          "local_path": "forest_persistence/before_2019_B12.tif",
+          "scale": 0.0001,
+          "offset": -0.1,
+          "nodata": 0,
+          "native_resolution_m": 20
+        },
+        "SCL": {
+          "local_path": "forest_persistence/before_2019_SCL.tif",
+          "scale": 1.0,
+          "offset": 0.0,
+          "nodata": 0,
+          "native_resolution_m": 20
+        }
+      },
+      "license": "Synthetic test fixture generated by scripts/seed_demo.py",
+      "data_origin": "synthetic_demo",
+      "cache_state": "cached_local",
+      "notes": [
+        "SYNTHETIC FIXTURE ONLY \u2014 NOT genuine Sentinel-2 imagery.",
+        "Reflectance uses scale=0.0001, offset=-0.1 matching Sentinel-2 Collection 1."
+      ]
+    },
+    {
+      "provider": "local_demo",
+      "collection": "synthetic-sentinel2-grid",
+      "item_id": "SYNTH-FOREST-2025",
+      "acquired_at": "2025-11-15T05:10:00Z",
+      "bbox": [
+        82.494834,
+        24.044811,
+        82.498808,
+        24.048461
+      ],
+      "geometry": {
+        "type": "Polygon",
+        "coordinates": [
+          [
+            [
+              82.49876640015366,
+              24.044810643512864
+            ],
+            [
+              82.49880832997246,
+              24.048422294992417
+            ],
+            [
+              82.49487549625775,
+              24.04846075387828
+            ],
+            [
+              82.49483367636168,
+              24.04484909590866
+            ],
+            [
+              82.49876640015366,
+              24.044810643512864
+            ]
+          ]
+        ]
+      },
+      "epsg": 32644,
+      "cloud_cover_percent": 0.0,
+      "processing_level": "SYNTHETIC_L2A_FIXTURE",
+      "native_resolution_m": {
+        "B02": 20,
+        "B03": 20,
+        "B04": 20,
+        "B08": 20,
+        "B11": 20,
+        "B12": 20,
+        "SCL": 20
+      },
+      "assets": {
+        "B02": {
+          "local_path": "forest_persistence/after_2025_B02.tif",
+          "scale": 0.0001,
+          "offset": -0.1,
+          "nodata": 0,
+          "native_resolution_m": 20
+        },
+        "B03": {
+          "local_path": "forest_persistence/after_2025_B03.tif",
+          "scale": 0.0001,
+          "offset": -0.1,
+          "nodata": 0,
+          "native_resolution_m": 20
+        },
+        "B04": {
+          "local_path": "forest_persistence/after_2025_B04.tif",
+          "scale": 0.0001,
+          "offset": -0.1,
+          "nodata": 0,
+          "native_resolution_m": 20
+        },
+        "B08": {
+          "local_path": "forest_persistence/after_2025_B08.tif",
+          "scale": 0.0001,
+          "offset": -0.1,
+          "nodata": 0,
+          "native_resolution_m": 20
+        },
+        "B11": {
+          "local_path": "forest_persistence/after_2025_B11.tif",
+          "scale": 0.0001,
+          "offset": -0.1,
+          "nodata": 0,
+          "native_resolution_m": 20
+        },
+        "B12": {
+          "local_path": "forest_persistence/after_2025_B12.tif",
+          "scale": 0.0001,
+          "offset": -0.1,
+          "nodata": 0,
+          "native_resolution_m": 20
+        },
+        "SCL": {
+          "local_path": "forest_persistence/after_2025_SCL.tif",
+          "scale": 1.0,
+          "offset": 0.0,
+          "nodata": 0,
+          "native_resolution_m": 20
+        }
+      },
+      "license": "Synthetic test fixture generated by scripts/seed_demo.py",
+      "data_origin": "synthetic_demo",
+      "cache_state": "cached_local",
+      "notes": [
+        "SYNTHETIC FIXTURE ONLY \u2014 NOT genuine Sentinel-2 imagery.",
+        "Reflectance uses scale=0.0001, offset=-0.1 matching Sentinel-2 Collection 1.",
+        "Contains persistent clearing (3x3) and transient harvest-like patch (2x2)."
+      ]
+    },
+    {
+      "provider": "local_demo",
+      "collection": "synthetic-sentinel2-grid",
+      "item_id": "SYNTH-FOREST-2026",
+      "acquired_at": "2026-11-15T05:10:00Z",
+      "bbox": [
+        82.494834,
+        24.044811,
+        82.498808,
+        24.048461
+      ],
+      "geometry": {
+        "type": "Polygon",
+        "coordinates": [
+          [
+            [
+              82.49876640015366,
+              24.044810643512864
+            ],
+            [
+              82.49880832997246,
+              24.048422294992417
+            ],
+            [
+              82.49487549625775,
+              24.04846075387828
+            ],
+            [
+              82.49483367636168,
+              24.04484909590866
+            ],
+            [
+              82.49876640015366,
+              24.044810643512864
+            ]
+          ]
+        ]
+      },
+      "epsg": 32644,
+      "cloud_cover_percent": 0.0,
+      "processing_level": "SYNTHETIC_L2A_FIXTURE",
+      "native_resolution_m": {
+        "B02": 20,
+        "B03": 20,
+        "B04": 20,
+        "B08": 20,
+        "B11": 20,
+        "B12": 20,
+        "SCL": 20
+      },
+      "assets": {
+        "B02": {
+          "local_path": "forest_persistence/followup_2026_B02.tif",
+          "scale": 0.0001,
+          "offset": -0.1,
+          "nodata": 0,
+          "native_resolution_m": 20
+        },
+        "B03": {
+          "local_path": "forest_persistence/followup_2026_B03.tif",
+          "scale": 0.0001,
+          "offset": -0.1,
+          "nodata": 0,
+          "native_resolution_m": 20
+        },
+        "B04": {
+          "local_path": "forest_persistence/followup_2026_B04.tif",
+          "scale": 0.0001,
+          "offset": -0.1,
+          "nodata": 0,
+          "native_resolution_m": 20
+        },
+        "B08": {
+          "local_path": "forest_persistence/followup_2026_B08.tif",
+          "scale": 0.0001,
+          "offset": -0.1,
+          "nodata": 0,
+          "native_resolution_m": 20
+        },
+        "B11": {
+          "local_path": "forest_persistence/followup_2026_B11.tif",
+          "scale": 0.0001,
+          "offset": -0.1,
+          "nodata": 0,
+          "native_resolution_m": 20
+        },
+        "B12": {
+          "local_path": "forest_persistence/followup_2026_B12.tif",
+          "scale": 0.0001,
+          "offset": -0.1,
+          "nodata": 0,
+          "native_resolution_m": 20
+        },
+        "SCL": {
+          "local_path": "forest_persistence/followup_2026_SCL.tif",
+          "scale": 1.0,
+          "offset": 0.0,
+          "nodata": 0,
+          "native_resolution_m": 20
+        }
+      },
+      "license": "Synthetic test fixture generated by scripts/seed_demo.py",
+      "data_origin": "synthetic_demo",
+      "cache_state": "cached_local",
+      "notes": [
+        "SYNTHETIC FIXTURE ONLY \u2014 NOT genuine Sentinel-2 imagery.",
+        "Reflectance uses scale=0.0001, offset=-0.1 matching Sentinel-2 Collection 1.",
+        "Follow-up matched-season epoch confirming persistent vs recovered blocks."
+      ]
+    },
+    {
+      "provider": "local_demo",
+      "collection": "synthetic-sentinel2-grid",
+      "item_id": "SYNTH-HARDNEG-2019",
+      "acquired_at": "2019-11-15T05:10:00Z",
+      "bbox": [
+        82.514497,
+        24.044617,
+        82.518472,
+        24.048267
+      ],
+      "geometry": {
+        "type": "Polygon",
+        "coordinates": [
+          [
+            [
+              82.51842989465395,
+              24.04461686730232
+            ],
+            [
+              82.5184723740711,
+              24.048228486075995
+            ],
+            [
+              82.51453958192027,
+              24.04826744978805
+            ],
+            [
+              82.51449721242072,
+              24.044655824439133
+            ],
+            [
+              82.51842989465395,
+              24.04461686730232
+            ]
+          ]
+        ]
+      },
+      "epsg": 32644,
+      "cloud_cover_percent": 0.0,
+      "processing_level": "SYNTHETIC_L2A_FIXTURE",
+      "native_resolution_m": {
+        "B02": 20,
+        "B03": 20,
+        "B04": 20,
+        "B08": 20,
+        "B11": 20,
+        "B12": 20,
+        "SCL": 20
+      },
+      "assets": {
+        "B02": {
+          "local_path": "hard_negative/before_2019_B02.tif",
+          "scale": 0.0001,
+          "offset": -0.1,
+          "nodata": 0,
+          "native_resolution_m": 20
+        },
+        "B03": {
+          "local_path": "hard_negative/before_2019_B03.tif",
+          "scale": 0.0001,
+          "offset": -0.1,
+          "nodata": 0,
+          "native_resolution_m": 20
+        },
+        "B04": {
+          "local_path": "hard_negative/before_2019_B04.tif",
+          "scale": 0.0001,
+          "offset": -0.1,
+          "nodata": 0,
+          "native_resolution_m": 20
+        },
+        "B08": {
+          "local_path": "hard_negative/before_2019_B08.tif",
+          "scale": 0.0001,
+          "offset": -0.1,
+          "nodata": 0,
+          "native_resolution_m": 20
+        },
+        "B11": {
+          "local_path": "hard_negative/before_2019_B11.tif",
+          "scale": 0.0001,
+          "offset": -0.1,
+          "nodata": 0,
+          "native_resolution_m": 20
+        },
+        "B12": {
+          "local_path": "hard_negative/before_2019_B12.tif",
+          "scale": 0.0001,
+          "offset": -0.1,
+          "nodata": 0,
+          "native_resolution_m": 20
+        },
+        "SCL": {
+          "local_path": "hard_negative/before_2019_SCL.tif",
+          "scale": 1.0,
+          "offset": 0.0,
+          "nodata": 0,
+          "native_resolution_m": 20
+        }
+      },
+      "license": "Synthetic test fixture generated by scripts/seed_demo.py",
+      "data_origin": "synthetic_demo",
+      "cache_state": "cached_local",
+      "notes": [
+        "SYNTHETIC FIXTURE ONLY \u2014 NOT genuine Sentinel-2 imagery.",
+        "Reflectance uses scale=0.0001, offset=-0.1 matching Sentinel-2 Collection 1."
+      ]
+    },
+    {
+      "provider": "local_demo",
+      "collection": "synthetic-sentinel2-grid",
+      "item_id": "SYNTH-HARDNEG-2026",
+      "acquired_at": "2026-11-15T05:10:00Z",
+      "bbox": [
+        82.514497,
+        24.044617,
+        82.518472,
+        24.048267
+      ],
+      "geometry": {
+        "type": "Polygon",
+        "coordinates": [
+          [
+            [
+              82.51842989465395,
+              24.04461686730232
+            ],
+            [
+              82.5184723740711,
+              24.048228486075995
+            ],
+            [
+              82.51453958192027,
+              24.04826744978805
+            ],
+            [
+              82.51449721242072,
+              24.044655824439133
+            ],
+            [
+              82.51842989465395,
+              24.04461686730232
+            ]
+          ]
+        ]
+      },
+      "epsg": 32644,
+      "cloud_cover_percent": 2.5,
+      "processing_level": "SYNTHETIC_L2A_FIXTURE",
+      "native_resolution_m": {
+        "B02": 20,
+        "B03": 20,
+        "B04": 20,
+        "B08": 20,
+        "B11": 20,
+        "B12": 20,
+        "SCL": 20
+      },
+      "assets": {
+        "B02": {
+          "local_path": "hard_negative/after_2026_B02.tif",
+          "scale": 0.0001,
+          "offset": -0.1,
+          "nodata": 0,
+          "native_resolution_m": 20
+        },
+        "B03": {
+          "local_path": "hard_negative/after_2026_B03.tif",
+          "scale": 0.0001,
+          "offset": -0.1,
+          "nodata": 0,
+          "native_resolution_m": 20
+        },
+        "B04": {
+          "local_path": "hard_negative/after_2026_B04.tif",
+          "scale": 0.0001,
+          "offset": -0.1,
+          "nodata": 0,
+          "native_resolution_m": 20
+        },
+        "B08": {
+          "local_path": "hard_negative/after_2026_B08.tif",
+          "scale": 0.0001,
+          "offset": -0.1,
+          "nodata": 0,
+          "native_resolution_m": 20
+        },
+        "B11": {
+          "local_path": "hard_negative/after_2026_B11.tif",
+          "scale": 0.0001,
+          "offset": -0.1,
+          "nodata": 0,
+          "native_resolution_m": 20
+        },
+        "B12": {
+          "local_path": "hard_negative/after_2026_B12.tif",
+          "scale": 0.0001,
+          "offset": -0.1,
+          "nodata": 0,
+          "native_resolution_m": 20
+        },
+        "SCL": {
+          "local_path": "hard_negative/after_2026_SCL.tif",
+          "scale": 1.0,
+          "offset": 0.0,
+          "nodata": 0,
+          "native_resolution_m": 20
+        }
+      },
+      "license": "Synthetic test fixture generated by scripts/seed_demo.py",
+      "data_origin": "synthetic_demo",
+      "cache_state": "cached_local",
+      "notes": [
+        "SYNTHETIC FIXTURE ONLY \u2014 NOT genuine Sentinel-2 imagery.",
+        "Reflectance uses scale=0.0001, offset=-0.1 matching Sentinel-2 Collection 1.",
+        "Contains seasonal water (high MNDWI) and SCL=3 cloud shadow hard negatives."
+      ]
+    },
+    {
+      "provider": "local_demo",
+      "collection": "synthetic-sentinel2-grid",
+      "item_id": "SYNTH-HARDNEG-CLOUDY-2026-07",
+      "acquired_at": "2026-07-15T05:10:00Z",
+      "bbox": [
+        82.514497,
+        24.044617,
+        82.518472,
+        24.048267
+      ],
+      "geometry": {
+        "type": "Polygon",
+        "coordinates": [
+          [
+            [
+              82.51842989465395,
+              24.04461686730232
+            ],
+            [
+              82.5184723740711,
+              24.048228486075995
+            ],
+            [
+              82.51453958192027,
+              24.04826744978805
+            ],
+            [
+              82.51449721242072,
+              24.044655824439133
+            ],
+            [
+              82.51842989465395,
+              24.04461686730232
+            ]
+          ]
+        ]
+      },
+      "epsg": 32644,
+      "cloud_cover_percent": 96.0,
+      "processing_level": "SYNTHETIC_L2A_FIXTURE",
+      "native_resolution_m": {
+        "B02": 20,
+        "B03": 20,
+        "B04": 20,
+        "B08": 20,
+        "B11": 20,
+        "B12": 20,
+        "SCL": 20
+      },
+      "assets": {
+        "B02": {
+          "local_path": "hard_negative/after_cloudy_2026_07_B02.tif",
+          "scale": 0.0001,
+          "offset": -0.1,
+          "nodata": 0,
+          "native_resolution_m": 20
+        },
+        "B03": {
+          "local_path": "hard_negative/after_cloudy_2026_07_B03.tif",
+          "scale": 0.0001,
+          "offset": -0.1,
+          "nodata": 0,
+          "native_resolution_m": 20
+        },
+        "B04": {
+          "local_path": "hard_negative/after_cloudy_2026_07_B04.tif",
+          "scale": 0.0001,
+          "offset": -0.1,
+          "nodata": 0,
+          "native_resolution_m": 20
+        },
+        "B08": {
+          "local_path": "hard_negative/after_cloudy_2026_07_B08.tif",
+          "scale": 0.0001,
+          "offset": -0.1,
+          "nodata": 0,
+          "native_resolution_m": 20
+        },
+        "B11": {
+          "local_path": "hard_negative/after_cloudy_2026_07_B11.tif",
+          "scale": 0.0001,
+          "offset": -0.1,
+          "nodata": 0,
+          "native_resolution_m": 20
+        },
+        "B12": {
+          "local_path": "hard_negative/after_cloudy_2026_07_B12.tif",
+          "scale": 0.0001,
+          "offset": -0.1,
+          "nodata": 0,
+          "native_resolution_m": 20
+        },
+        "SCL": {
+          "local_path": "hard_negative/after_cloudy_2026_07_SCL.tif",
+          "scale": 1.0,
+          "offset": 0.0,
+          "nodata": 0,
+          "native_resolution_m": 20
+        }
+      },
+      "license": "Synthetic test fixture generated by scripts/seed_demo.py",
+      "data_origin": "synthetic_demo",
+      "cache_state": "cached_local",
+      "notes": [
+        "SYNTHETIC FIXTURE ONLY \u2014 NOT genuine Sentinel-2 imagery.",
+        "Reflectance uses scale=0.0001, offset=-0.1 matching Sentinel-2 Collection 1.",
+        "Heavily cloud-covered monsoon scene testing insufficient_coverage."
       ]
     }
   ]

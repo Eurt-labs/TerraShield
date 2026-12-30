@@ -1,0 +1,27 @@
+{
+  "type": "FeatureCollection",
+  "features": [
+    {
+      "type": "Feature",
+      "geometry": {
+        "type": "LineString",
+        "coordinates": [
+          [
+            82.4982184054419,
+            24.048428070261956
+          ],
+          [
+            82.49817649211144,
+            24.04481641780781
+          ]
+        ]
+      },
+      "properties": {
+        "layer_id": "SYNTH-STREAM-01",
+        "layer_type": "watercourse",
+        "synthetic": true,
+        "note": "SYNTHETIC stream fixture for receptor distance tests only."
+      }
+    }
+  ]
+}

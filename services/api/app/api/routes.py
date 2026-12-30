@@ -83,8 +83,16 @@ from evidence.manifest.builder import verify_evidence_bundle
 from evidence.sign.ed25519 import derive_public_key_pem
 from geospatial.ingestion.providers import EarthSearchSTACProvider, LocalManifestProvider
 from geospatial.ingestion.validation import AOIValidationError, validate_aoi_geojson
-from restoration.impact.features import build_impact_features
-from restoration.monitoring.checks import evaluate_monitoring_observation
+from restoration.impact.features import (
+    build_impact_features,
+    summarize_impact_counts,
+    summarize_missing_checks,
+)
+from restoration.monitoring.checks import (
+    evaluate_monitoring_observation,
+    evaluate_plan_monitoring_summary,
+    should_suppress_duplicate_recurrence,
+)
 from restoration.planning.builder import build_draft_plan_artifacts
 from restoration.recommendation.service import RecommendationService
 
@@ -100,6 +108,14 @@ class GenerateRecommendationsRequest(BaseModel):
     expected_case_revision: int | None = Field(default=None, ge=1)
     include_hypothetical_scores: bool = False
     custom_criteria: dict[str, dict[str, float | None]] | None = None
+    strict_access_gate: bool = False
+    jurisdiction: str = Field(default="india", max_length=64)
+
+
+class CompareRecommendationsRequest(BaseModel):
+    rec_set_id: str | None = None
+    scenarios: dict[str, dict[str, float]] = Field(min_length=1)
+    criteria_overrides: dict[str, dict[str, float | None]] | None = None
 
 
 def _repo(request: Request) -> TerraShieldRepository:
@@ -552,7 +568,10 @@ def get_case(
     case = _repo(request).get_case(case_id)
     if not case or not _case_visible_to(actor, case):
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Case not found.")
-    case["context_summary"] = build_impact_features(case)
+    field_obs = _repo(request).list_field_observations(case_id)
+    if actor.role == UserRole.DEMO_VIEWER:
+        field_obs = [o for o in field_obs if o.get("access_scope") == "public_demo"]
+    case["context_summary"] = build_impact_features(case, field_observations=field_obs)
     return case
 
 
@@ -566,12 +585,18 @@ def get_case_context(
     case = _repo(request).get_case(case_id)
     if not case or not _case_visible_to(actor, case):
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Case not found.")
+    field_obs = _repo(request).list_field_observations(case_id)
+    if actor.role == UserRole.DEMO_VIEWER:
+        field_obs = [o for o in field_obs if o.get("access_scope") == "public_demo"]
+    features = build_impact_features(case, field_observations=field_obs)
     metrics = case.get("metrics_snapshot") or {}
     return {
         "case_id": case_id,
         "case_revision": case["revision"],
         "origin": case["origin"],
-        "features": build_impact_features(case),
+        "features": features,
+        "impact_summary": summarize_impact_counts(features),
+        "what_to_check_next": summarize_missing_checks(features, case, field_observations=field_obs),
         "receptor_overlays": metrics.get("receptor_overlays", []),
         "persistence": metrics.get("persistence", {}),
     }
@@ -929,16 +954,63 @@ def generate_recommendations(
             status_code=status.HTTP_409_CONFLICT,
             detail=f"Case revision conflict: expected {req.expected_case_revision}, current is {case['revision']}.",
         )
-    context_features = build_impact_features(case)
     field_obs = repo.list_field_observations(case_id)
+    context_features = build_impact_features(case, field_observations=field_obs)
     rec_set = _rec_service(request).generate(
         case=case,
         context_features=context_features,
         field_observations=field_obs,
         include_hypothetical_scores=req.include_hypothetical_scores,
         custom_criteria=req.custom_criteria,
+        strict_access_gate=req.strict_access_gate,
+        jurisdiction=sanitize_free_text(req.jurisdiction, max_len=64) or "india",
     )
     return repo.save_recommendation_set(rec_set, actor_id=actor.actor_id, actor_role=actor.role.value)
+
+
+@router.post(
+    "/api/v1/cases/{case_id}/recommendations/compare",
+    tags=["recommendations"],
+)
+def compare_recommendations(
+    case_id: str,
+    payload: CompareRecommendationsRequest,
+    request: Request,
+    actor: ActorContext = Depends(get_current_actor),
+) -> dict[str, Any]:
+    """Read-only MCDA what-if comparison across expert weight scenarios (hard gates enforced)."""
+    _tag_actor(request, actor)
+    repo = _repo(request)
+    case = repo.get_case(case_id)
+    if not case or not _case_visible_to(actor, case):
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Case not found.")
+    rec_sets = repo.list_recommendation_sets(case_id)
+    if not rec_sets:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="No recommendation sets found for this case.",
+        )
+    target = (
+        next((rs for rs in rec_sets if rs["rec_set_id"] == payload.rec_set_id), None)
+        if payload.rec_set_id
+        else rec_sets[0]
+    )
+    if not target:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Specified recommendation set not found.",
+        )
+    try:
+        return _rec_service(request).compare_options_with_weights(
+            target,
+            payload.scenarios,
+            criteria_overrides=payload.criteria_overrides,
+        )
+    except ValueError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+            detail=str(exc),
+        ) from exc
 
 
 @router.post(
@@ -1012,6 +1084,7 @@ def create_plan(
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Case not found.")
     rec_sets = repo.list_recommendation_sets(case_id)
     selected_recs: list[dict[str, Any]] = []
+    all_recs: list[dict[str, Any]] = []
     if rec_sets:
         source_set = (
             next((rs for rs in rec_sets if rs["rec_set_id"] == payload.rec_set_id), None)
@@ -1019,14 +1092,28 @@ def create_plan(
             else rec_sets[0]
         )
         if source_set:
+            all_recs = list(source_set.get("recommendations", []))
             if payload.recommendation_ids:
                 wanted = set(payload.recommendation_ids)
-                selected_recs = [r for r in source_set.get("recommendations", []) if r["action_id"] in wanted]
+                selected_recs = [r for r in all_recs if r["action_id"] in wanted]
+                disallowed = [
+                    r["action_id"]
+                    for r in selected_recs
+                    if r.get("status") in {"rejected", "not_eligible"}
+                ]
+                if disallowed:
+                    raise HTTPException(
+                        status_code=status.HTTP_409_CONFLICT,
+                        detail=f"Cannot include rejected or ineligible recommendations in plan: {disallowed}",
+                    )
             else:
-                selected_recs = list(source_set.get("recommendations", []))
+                selected_recs = [
+                    r for r in all_recs if r.get("status") not in {"rejected", "not_eligible"}
+                ]
     plan_dict, tasks, indicators = build_draft_plan_artifacts(
         case=case,
         selected_recommendations=selected_recs,
+        all_recommendations=all_recs,
         title=sanitize_free_text(payload.title, max_len=200),
         objectives=sanitize_free_text(payload.objectives, max_len=2000),
         author_id=actor.actor_id,
@@ -1209,6 +1296,7 @@ def get_plan_monitoring(
         "next_review_date": plan["next_review_date"],
         "data_origin": plan["data_origin"],
         "indicators": plan["indicators"],
+        "monitoring_summary": evaluate_plan_monitoring_summary(plan),
     }
 
 
@@ -1232,6 +1320,15 @@ def add_monitoring_observation(
     indicator = next((i for i in plan["indicators"] if i["indicator_id"] == payload.indicator_id), None)
     if not indicator:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Indicator not found in plan.")
+    effective_delta = payload.ndvi_delta_vs_baseline
+    if (
+        effective_delta is None
+        and indicator.get("unit") == "ndvi_unitless"
+        and indicator.get("baseline_value") is not None
+        and payload.value is not None
+    ):
+        effective_delta = float(payload.value) - float(indicator["baseline_value"])
+
     comparability, recurrence_flagged, note = evaluate_monitoring_observation(
         indicator,
         unit=payload.unit,
@@ -1239,8 +1336,18 @@ def add_monitoring_observation(
         value=payload.value,
         valid_coverage_fraction=payload.valid_coverage_fraction,
         data_origin=payload.data_origin.value,
-        ndvi_delta_vs_baseline=payload.ndvi_delta_vs_baseline,
+        ndvi_delta_vs_baseline=effective_delta,
+        observed_at=payload.observed_at,
     )
+    duplicate_suppressed = False
+    if recurrence_flagged and should_suppress_duplicate_recurrence(
+        indicator.get("observations") or [],
+        indicator_id=payload.indicator_id,
+        observed_at=payload.observed_at,
+    ):
+        duplicate_suppressed = True
+        note = f"{note} (Duplicate recurrence alert suppressed inside 30-day window; linked to existing alert.)"
+
     obs = repo.add_monitoring_observation(
         plan_id,
         {
@@ -1256,11 +1363,17 @@ def add_monitoring_observation(
             "data_origin": payload.data_origin.value,
             "notes": f"{sanitize_free_text(payload.notes, max_len=1000)} | {note}".strip(" |"),
         },
-        recurrence_flagged=recurrence_flagged,
+        recurrence_flagged=recurrence_flagged and not duplicate_suppressed,
         actor_id=actor.actor_id,
         actor_role=actor.role.value,
     )
-    return {"observation": obs, "recurrence_flagged": recurrence_flagged, "comparability_note": note}
+    return {
+        "observation": obs,
+        "recurrence_flagged": recurrence_flagged,
+        "duplicate_alert_suppressed": duplicate_suppressed,
+        "ndvi_delta_vs_baseline_used": effective_delta,
+        "comparability_note": note,
+    }
 
 
 @router.post("/api/v1/plans/{plan_id}/monitoring/review", response_model=RecoveryPlan, tags=["monitoring"])

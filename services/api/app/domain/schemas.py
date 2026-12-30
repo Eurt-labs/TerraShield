@@ -335,7 +335,10 @@ class RankingBreakdown(BaseModel):
     weights: dict[str, float] = Field(default_factory=dict)
     criteria_values: dict[str, float | None] = Field(default_factory=dict)
     data_origin: DataOrigin = DataOrigin.DERIVED
+    criteria_provenance: str | None = None
     missing_criteria: list[str] = Field(default_factory=list)
+    rank_position: int | None = None
+    is_tied: bool = False
     note: str = "Illustrative heuristic ranking; not a predicted ecological outcome."
 
 
@@ -372,10 +375,14 @@ class RecommendationSet(BaseModel):
     data_origin: DataOrigin
     decision_status: RecommendationStatus
     rule_version: str
-    mode: Literal["rules", "rules_plus_bm25"] = "rules_plus_bm25"
+    mode: Literal["rules", "rules_plus_bm25", "rag_optional"] = "rules_plus_bm25"
     gate_trace: list[dict[str, Any]] = Field(default_factory=list)
     missing_evidence: list[str] = Field(default_factory=list)
+    what_to_check_next: list[dict[str, str]] = Field(default_factory=list)
+    impact_summary: dict[str, int] = Field(default_factory=dict)
     recommendations: list[RecommendationItem] = Field(default_factory=list)
+    knowledge_warnings: list[str] = Field(default_factory=list)
+    rag_metadata: dict[str, Any] | None = None
     warnings: list[str] = Field(default_factory=list)
     generated_at: datetime
 

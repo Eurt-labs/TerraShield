@@ -35,10 +35,19 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         app.state.rate_limiter = rate_limiter
         app.state.repo = TerraShieldRepository(cfg.db_path)
         app.state.local_provider = LocalManifestProvider(cfg.resolve_path(cfg.demo_manifest_path))
+        rec_mode = (
+            cfg.recommendation_mode
+            if cfg.recommendation_mode in {"rules", "rules_plus_bm25", "rag_optional"}
+            else "rules_plus_bm25"
+        )
+        # Keep external/optional LLM disabled by default (LLM_PROVIDER=disabled).
+        if rec_mode == "rules":
+            rec_mode = "rules_plus_bm25"
         app.state.rec_service = RecommendationService(
             source_registry_path=cfg.resolve_path(cfg.source_registry_path),
             rules_path=cfg.resolve_path(cfg.restoration_rules_path),
             ranking_config_path=cfg.resolve_path(cfg.ranking_config_path),
+            mode=rec_mode,
         )
         # Keep SQLite source_registry table synchronized with versioned sources.yaml
         app.state.repo.sync_source_registry(app.state.rec_service.sources)
@@ -50,7 +59,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 
     app = FastAPI(
         title="TerraShield 2.0 API",
-        version="0.4.0",
+        version="0.5.0",
         description=(
             "Environmental Crime & Recovery Intelligence modular monolith API. "
             "Decision-support research prototype — detected land-cover changes are "

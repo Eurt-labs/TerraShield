@@ -1,14 +1,16 @@
 # Deterministic atomic restoration & verification rules (MVP P0)
 # All rules are paraphrased procedural prompts grounded in source metadata.
 # Hard eligibility gates run in code BEFORE rules are selected and cannot be overridden.
-version: "rules-v1"
+version: "rules-v1.1"
 rules:
   - rule_id: R-VER-001
     category: verification
     title: "Confirm site condition, access authorization, and reference constraints"
     applies_to: ["mine_candidate", "forest_disturbance", "vegetation_disturbance", "water_disturbance", "waste_site_candidate"]
+    jurisdiction_scope: "global"
     require_reviewed_case: false
     physical_intervention: false
+    requires_access_safety: false
     requires_chemistry_data: false
     requires_reference_ecosystem: false
     requires_engineering_review: false
@@ -39,8 +41,10 @@ rules:
     category: assessment_referral
     title: "Refer reviewed bare-surface expansion for mine-closure & stability review"
     applies_to: ["mine_candidate"]
+    jurisdiction_scope: "india_coal_lignite_only"
     require_reviewed_case: true
     physical_intervention: false
+    requires_access_safety: false
     requires_chemistry_data: false
     requires_reference_ecosystem: false
     requires_engineering_review: true
@@ -76,12 +80,13 @@ rules:
     category: restoration_option
     title: "Evaluate phased topsoil protection & erosion-control assessment"
     applies_to: ["mine_candidate"]
+    jurisdiction_scope: "india_coal_lignite_only"
     require_reviewed_case: true
     physical_intervention: true
+    requires_access_safety: true
     requires_chemistry_data: false
     requires_reference_ecosystem: true
     requires_engineering_review: true
-    ranking_key: monitoring_without_action
     rationale_template: >-
       Following verified disturbance confirmation, evaluate context-appropriate erosion screening
       and surface stabilization options with qualified specialists before approving physical works.
@@ -111,8 +116,10 @@ rules:
     category: restoration_option
     title: "Assess Assisted Natural Regeneration (ANR) suitability"
     applies_to: ["forest_disturbance", "vegetation_disturbance"]
+    jurisdiction_scope: "global"
     require_reviewed_case: true
     physical_intervention: true
+    requires_access_safety: true
     requires_chemistry_data: false
     requires_reference_ecosystem: true
     requires_engineering_review: false
@@ -148,8 +155,10 @@ rules:
     category: restoration_option
     title: "Evaluate native-species enrichment planting (if ecologically suitable)"
     applies_to: ["forest_disturbance", "vegetation_disturbance"]
+    jurisdiction_scope: "global"
     require_reviewed_case: true
     physical_intervention: true
+    requires_access_safety: true
     requires_chemistry_data: false
     requires_reference_ecosystem: true
     requires_engineering_review: false
@@ -180,12 +189,50 @@ rules:
         version: "3rd-ed-2026-06"
     excerpt: "Species selection must match local reference ecology, livelihood context, and ongoing maintenance capacity."
 
+  - rule_id: R-FOR-003
+    category: prevention
+    title: "Protect adjacent intact habitat and screen for invasive species"
+    applies_to: ["forest_disturbance", "vegetation_disturbance"]
+    jurisdiction_scope: "global"
+    require_reviewed_case: true
+    physical_intervention: false
+    requires_access_safety: false
+    requires_chemistry_data: false
+    requires_reference_ecosystem: false
+    requires_engineering_review: false
+    rationale_template: >-
+      Around reviewed disturbance ({area_ha} ha), prioritize protection of remaining intact
+      native habitats and assess invasive-species or edge-degradation pressures before selecting
+      active interventions. Avoid afforesting natural grasslands or wetlands.
+    prerequisites:
+      - "Reference habitat map or field check differentiating forest vs non-forest ecosystems"
+      - "Land tenure and community consultation note"
+    required_data:
+      - "Habitat edge and invasive-species field checklist"
+      - "Historical land-cover baseline"
+    contraindications:
+      - "Do not impose tree planting on grasslands, wetlands, or other non-forest reference ecosystems."
+    responsible_role: "environmental specialist"
+    monitoring_indicators:
+      - "Adjacent habitat disturbance count per matched-season window"
+      - "Field invasive-species presence/absence log"
+    source_refs:
+      - source_id: SER-2026
+        locator: "Ecological integrity & avoiding inappropriate afforestation (paraphrased)"
+        version: "3rd-ed-2026-06"
+      - source_id: FAO-RESTORATION
+        locator: "Habitat protection & adaptive threats management (paraphrased)"
+        version: "web-reference-2026"
+    excerpt: "Protecting intact reference habitats and screening invasive pressures complement ecological restoration planning."
+
   - rule_id: R-MON-001
     category: monitoring
     title: "Establish matched-season monitoring baseline before intervention"
     applies_to: ["mine_candidate", "forest_disturbance", "vegetation_disturbance", "hard_negative_control"]
+    jurisdiction_scope: "global"
     require_reviewed_case: false
     physical_intervention: false
+    requires_access_safety: false
     requires_chemistry_data: false
     requires_reference_ecosystem: false
     requires_engineering_review: false
@@ -271,3 +318,78 @@ rules:
         locator: "Contaminant/hazard referral caution (paraphrased)"
         version: "3rd-ed-2026-06"
     excerpt: "Suspected waste and contamination require qualified assessment and safe handling protocols."
+
+  - rule_id: R-REC-001
+    category: recurrence_review
+    title: "Investigate recurrent disturbance and evaluate plan reopening"
+    applies_to: ["recurrent_disturbance", "mine_candidate", "forest_disturbance", "vegetation_disturbance"]
+    jurisdiction_scope: "global"
+    require_reviewed_case: false
+    physical_intervention: false
+    requires_access_safety: false
+    requires_chemistry_data: false
+    requires_reference_ecosystem: false
+    requires_engineering_review: false
+    trigger_flag: "recurrence_flagged"
+    rationale_template: >-
+      A subsequent matched-season observation suggests potential recurrent disturbance on or
+      near the reviewed footprint ({area_ha} ha, valid coverage {coverage_pct}%). Compare new
+      acquisitions against baseline, verify whether approved actions were executed, and route
+      to an authorized reviewer to decide whether to adapt or reopen the case/plan.
+    prerequisites:
+      - "Comparable season, sensor, unit, and valid coverage >= 50%"
+      - "Link to prior reviewed footprint to prevent duplicate case spam"
+    required_data:
+      - "New clear matched-season satellite observation"
+      - "Task implementation evidence log"
+    contraindications:
+      - "Do not automatically label recurrence as unlawful activity or close/reopen without human sign-off."
+    responsible_role: "environmental specialist / reviewer"
+    monitoring_indicators:
+      - "Recurrence check outcome (confirmed / explained / dismissed)"
+      - "Same-season NDVI/area delta vs prior baseline"
+    source_refs:
+      - source_id: FAO-RESTORATION
+        locator: "Adaptive management upon diverging monitoring outcomes (paraphrased)"
+        version: "web-reference-2026"
+      - source_id: FAO-FLR
+        locator: "Periodic governance & ecological indicator review (paraphrased)"
+        version: "web-reference-2026"
+    excerpt: "When monitoring diverges from expectations, trigger adaptive review and human verification before altering plans."
+
+  - rule_id: R-PRV-001
+    category: recovery_verification
+    title: "Verify prior-disturbance recovery criteria before adaptive revision or closure"
+    applies_to: ["prior_disturbance_recovery", "mine_candidate", "forest_disturbance", "vegetation_disturbance"]
+    jurisdiction_scope: "global"
+    require_reviewed_case: true
+    physical_intervention: false
+    requires_access_safety: false
+    requires_chemistry_data: false
+    requires_reference_ecosystem: false
+    requires_engineering_review: false
+    trigger_flag: "prior_recovery_evidence"
+    rationale_template: >-
+      Follow-up imagery indicates possible stabilization or greening across the reviewed area
+      ({area_ha} ha). Verify approved target indicators with field evidence before closing;
+      spectral greening alone does not demonstrate ecological recovery or task completion.
+    prerequisites:
+      - "Approved baseline and target indicators (non-null targets set by specialist)"
+      - "Verified field check supporting satellite trend"
+    required_data:
+      - "Matched-season multi-date observation history"
+      - "Field species composition / stabilization verification record"
+    contraindications:
+      - "Never auto-close a recovery plan based on NDVI increase alone."
+    responsible_role: "ecology specialist"
+    monitoring_indicators:
+      - "Target achievement status (pending / lagging / verified)"
+      - "Specialist sign-off date and rationale"
+    source_refs:
+      - source_id: SER-2026
+        locator: "Recovery evaluation against reference targets (paraphrased)"
+        version: "3rd-ed-2026-06"
+      - source_id: FAO-FLR
+        locator: "Outcome indicators & participatory verification (paraphrased)"
+        version: "web-reference-2026"
+    excerpt: "Closure requires independent verification of agreed ecological and governance criteria, not remote greenness alone."

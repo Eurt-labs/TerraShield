@@ -1,49 +1,108 @@
-"""Deterministic recommendation pipeline with hard eligibility gates and citation checks."""
+"""Deterministic recommendation pipeline with hard eligibility gates, citation & optional RAG checks."""
 
 from __future__ import annotations
 
-import re
 import uuid
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime
 from pathlib import Path
 from typing import Any
 
 import yaml
 
-from restoration.ranking.mcda import rank_options, score_option
-from restoration.retrieval.bm25 import BM25RuleRetriever
-
-# Strip potential prompt-injection directives from untrusted case notes before display/retrieval
-_INJECTION_PATTERNS = re.compile(
-    r"(ignore previous instructions|system prompt|override gate|approve automatically|execute shell)",
-    re.IGNORECASE,
+from restoration.impact.features import (
+    build_impact_features,
+    summarize_impact_counts,
+    summarize_missing_checks,
+)
+from restoration.ranking.mcda import compare_weight_scenarios, rank_options, score_option
+from restoration.retrieval.bm25 import BM25KnowledgeIndex, BM25RuleRetriever
+from restoration.retrieval.guard import sanitize_untrusted_text
+from restoration.retrieval.rag import (
+    DisabledLLMProvider,
+    LLMExplanationProvider,
+    apply_optional_rag_explanations,
 )
 
+# Sources older than this checked_date threshold emit a staleness warning.
+_SOURCE_STALE_AFTER_DAYS = 365
+_MIN_RAG_BM25_SCORE = 0.20
 
-def sanitize_untrusted_text(text: str | None) -> tuple[str, bool]:
-    """Treat case notes and excerpts as inert data; flag suspicious injection strings."""
-    raw = str(text or "")
-    flagged = bool(_INJECTION_PATTERNS.search(raw))
-    return raw.strip()[:2000], flagged
+
+def evaluate_source_applicability(
+    src: dict[str, Any],
+    *,
+    jurisdiction: str = "india",
+    today: date | None = None,
+) -> tuple[bool, list[str]]:
+    """Return (usable_as_advisory_reference, warnings) for a registered source record."""
+    warnings: list[str] = []
+    sid = str(src.get("source_id", "unknown"))
+    ver_status = str(src.get("verification_status", "unknown"))
+    src_jur = str(src.get("jurisdiction") or "global").lower()
+    ref_today = today or datetime.now(UTC).date()
+
+    if ver_status in {"deprecated", "revoked", "invalid"}:
+        return False, [f"Source '{sid}' has verification_status='{ver_status}' and cannot be used."]
+
+    if ver_status == "metadata_only_pending_specialist_review":
+        warnings.append(
+            f"Source '{sid}' is metadata-only pending qualified specialist review (not binding)."
+        )
+    elif ver_status == "catalogued_not_downloaded":
+        warnings.append(f"Source '{sid}' is catalogued only and not downloaded locally.")
+
+    if src_jur == "india_coal_lignite_only":
+        warnings.append(
+            f"Source '{sid}' applies specifically to Indian coal/lignite blocks; verify applicability before citing."
+        )
+    elif src_jur not in {"global", "all", jurisdiction.lower()} and not jurisdiction.lower().startswith(src_jur):
+        warnings.append(
+            f"Source '{sid}' jurisdiction ('{src_jur}') may not match target context ('{jurisdiction}')."
+        )
+
+    checked_raw = src.get("checked_date")
+    if checked_raw:
+        try:
+            checked_dt = date.fromisoformat(str(checked_raw)[:10])
+            age_days = (ref_today - checked_dt).days
+            if age_days > _SOURCE_STALE_AFTER_DAYS:
+                warnings.append(
+                    f"Source '{sid}' metadata last checked {age_days} days ago (> {_SOURCE_STALE_AFTER_DAYS}d); re-verify currency."
+                )
+        except ValueError:
+            warnings.append(f"Source '{sid}' has invalid checked_date '{checked_raw}'.")
+    return True, warnings
 
 
 class RecommendationService:
-    """Offline deterministic recommendation engine grounded in curated rules and source registry."""
+    """Offline deterministic recommendation engine grounded in curated rules and source registry.
+
+    Optional RAG explanations run ONLY after hard eligibility gates pass, use allowlisted
+    retrieved passages, validate strict JSON/citations/unsafe-claims, and always fall back
+    safely to deterministic rule templates.
+    """
 
     def __init__(
         self,
         source_registry_path: Path,
         rules_path: Path,
         ranking_config_path: Path,
+        *,
+        mode: str = "rules_plus_bm25",
+        rag_provider: LLMExplanationProvider | None = None,
     ) -> None:
         self.sources_by_id: dict[str, dict[str, Any]] = {}
         self.rules: list[dict[str, Any]] = []
-        self.rule_version = "rules-v1"
+        self.rule_version = "rules-v1.1"
         self.ranking_cfg: dict[str, Any] = {}
+        self.mode = mode if mode in {"rules", "rules_plus_bm25", "rag_optional"} else "rules_plus_bm25"
+        self.rag_provider: LLMExplanationProvider = rag_provider or DisabledLLMProvider()
         self._load_registry(source_registry_path)
         self._load_rules(rules_path)
         self._load_ranking(ranking_config_path)
         self.retriever = BM25RuleRetriever(self.rules)
+        self.knowledge_index = BM25KnowledgeIndex(self.rules, self.sources_by_id)
+        self.knowledge_report = self.validate_knowledge_base()
 
     def _load_registry(self, path: Path) -> None:
         if not path.exists():
@@ -75,13 +134,62 @@ class RecommendationService:
     def sources(self) -> list[dict[str, Any]]:
         return list(self.sources_by_id.values())
 
-    def _validate_source_refs(self, refs: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    def validate_knowledge_base(self) -> dict[str, Any]:
+        """Validate rule-to-source integrity and surface unregistered/missing/stale issues."""
+        errors: list[str] = []
+        warnings: list[str] = []
+        seen_ids: set[str] = set()
+        for rule in self.rules:
+            rid = str(rule.get("rule_id", "")).strip()
+            if not rid:
+                errors.append("Rule missing rule_id.")
+                continue
+            if rid in seen_ids:
+                errors.append(f"Duplicate rule_id '{rid}'.")
+            seen_ids.add(rid)
+            if not rule.get("applies_to"):
+                errors.append(f"Rule '{rid}' missing applies_to.")
+            refs = rule.get("source_refs") or []
+            if not refs:
+                errors.append(f"Rule '{rid}' has no source_refs.")
+            for ref in refs:
+                sid = str(ref.get("source_id", ""))
+                if sid not in self.sources_by_id:
+                    errors.append(f"Rule '{rid}' references unregistered source_id '{sid}'.")
+            if not rule.get("prerequisites"):
+                warnings.append(f"Rule '{rid}' has empty prerequisites list.")
+            if not rule.get("contraindications"):
+                warnings.append(f"Rule '{rid}' has empty contraindications list.")
+            if not rule.get("monitoring_indicators"):
+                warnings.append(f"Rule '{rid}' has empty monitoring_indicators list.")
+
+        for src in self.sources:
+            usable, src_warns = evaluate_source_applicability(src)
+            if not usable:
+                warnings.extend(src_warns)
+
+        return {
+            "valid": len(errors) == 0,
+            "rule_count": len(self.rules),
+            "source_count": len(self.sources_by_id),
+            "errors": errors,
+            "warnings": warnings,
+        }
+
+    def _validate_source_refs(
+        self, refs: list[dict[str, Any]], *, jurisdiction: str = "india"
+    ) -> tuple[list[dict[str, Any]], list[str]]:
         validated: list[dict[str, Any]] = []
+        warnings: list[str] = []
         for ref in refs:
             sid = ref.get("source_id", "")
             src = self.sources_by_id.get(sid)
             if not src:
                 continue  # Never fabricate or emit unregistered source IDs
+            usable, src_warns = evaluate_source_applicability(src, jurisdiction=jurisdiction)
+            warnings.extend(src_warns)
+            if not usable:
+                continue
             validated.append(
                 {
                     "source_id": sid,
@@ -91,7 +199,7 @@ class RecommendationService:
                     "verification_status": src.get("verification_status"),
                 }
             )
-        return validated
+        return validated, warnings
 
     def generate(
         self,
@@ -100,8 +208,10 @@ class RecommendationService:
         field_observations: list[dict[str, Any]] | None = None,
         include_hypothetical_scores: bool = False,
         custom_criteria: dict[str, dict[str, float | None]] | None = None,
+        strict_access_gate: bool = False,
+        jurisdiction: str = "india",
     ) -> dict[str, Any]:
-        """Generate gated, source-linked draft recommendations without any LLM dependency."""
+        """Generate gated, source-linked draft recommendations (optional RAG behind safe fallback)."""
         case_id = str(case["case_id"])
         case_rev = int(case.get("revision", 1))
         origin = str(case.get("origin", "unknown"))
@@ -109,23 +219,46 @@ class RecommendationService:
         review_state = str(case.get("review_state", "candidate"))
         area_ha = case.get("changed_area_ha")
         coverage = case.get("valid_coverage_fraction")
+        metrics = case.get("metrics_snapshot") or {}
         notes_clean, injection_detected = sanitize_untrusted_text(case.get("notes"))
 
         field_obs = field_observations or []
-        has_field_survey = any(
-            o.get("observation_type") in {"site_condition", "field_survey", "reference_ecosystem"}
-            for o in field_obs
+        obs_injection = False
+        for obs in field_obs:
+            _, flagged = sanitize_untrusted_text(obs.get("notes"))
+            obs_injection = obs_injection or flagged
+
+        features = (
+            context_features
+            if context_features is not None
+            else build_impact_features(case, field_observations=field_obs)
         )
-        has_chemistry = any(o.get("observation_type") == "lab_chemistry" for o in field_obs)
-        has_ref_eco = any(o.get("observation_type") == "reference_ecosystem" for o in field_obs)
-        has_eng_review = any(o.get("observation_type") == "engineering_review" for o in field_obs)
+        impact_summary = summarize_impact_counts(features)
+        what_to_check_next = summarize_missing_checks(features, case, field_observations=field_obs)
+
+        obs_types = {str(o.get("observation_type")) for o in field_obs}
+        has_field_survey = bool(obs_types & {"site_condition", "field_survey", "reference_ecosystem"})
+        has_chemistry = "lab_chemistry" in obs_types
+        has_ref_eco = "reference_ecosystem" in obs_types
+        has_eng_review = "engineering_review" in obs_types
+        has_access_safety = bool(obs_types & {"land_access_permission", "safety_clearance"})
 
         is_reviewed = review_state == "reviewed_disturbance"
         is_dismissed = review_state == "dismissed"
         low_coverage = coverage is not None and float(coverage) < 0.50
+        recurrence_flagged = bool(
+            case.get("recurrence_flagged")
+            or metrics.get("recurrence_flagged")
+            or cand_type == "recurrent_disturbance"
+        )
+        prior_recovery_evidence = bool(
+            case.get("prior_recovery_evidence")
+            or metrics.get("prior_recovery_evidence")
+            or cand_type == "prior_disturbance_recovery"
+        )
 
         warnings: list[str] = []
-        if injection_detected:
+        if injection_detected or obs_injection:
             warnings.append(
                 "Untrusted note text contained directive-like wording; treated strictly as inert data."
             )
@@ -143,6 +276,8 @@ class RecommendationService:
             missing_evidence.append("authorized field condition survey")
         if not has_ref_eco:
             missing_evidence.append("verified local reference ecosystem")
+        if not has_access_safety:
+            missing_evidence.append("land access permission and safety clearance")
         if (case.get("boundary") or {}).get("status") in {"unavailable", "synthetic_demo"}:
             missing_evidence.append("dated authoritative permit/tenure boundary")
         if low_coverage:
@@ -165,6 +300,19 @@ class RecommendationService:
                     f"Valid coverage {coverage * 100:.1f}% meets demo threshold (50%)."
                     if (coverage is not None and not low_coverage)
                     else "Insufficient or missing observation coverage."
+                ),
+            },
+            {
+                "gate": "access_safety_gate",
+                "passed": has_access_safety,
+                "reason": (
+                    "Land access permission / safety clearance record present."
+                    if has_access_safety
+                    else (
+                        "Access permission / safety clearance missing: physical field execution remains blocked."
+                        if not strict_access_gate
+                        else "Strict access_safety_gate enforced: drafts requiring site access blocked."
+                    )
                 ),
             },
             {
@@ -194,6 +342,16 @@ class RecommendationService:
                     else "No geotechnical/engineering review: quantitative works designs blocked."
                 ),
             },
+            {
+                "gate": "source_applicability_gate",
+                "passed": self.knowledge_report["valid"],
+                "reason": (
+                    f"All {self.knowledge_report['rule_count']} loaded rules map to registered sources "
+                    "(metadata-only/sectoral applicability warnings disclosed separately)."
+                    if self.knowledge_report["valid"]
+                    else f"Knowledge validation errors: {self.knowledge_report['errors'][:2]}"
+                ),
+            },
         ]
 
         if is_dismissed:
@@ -205,35 +363,66 @@ class RecommendationService:
                 "data_origin": origin,
                 "decision_status": "not_eligible",
                 "rule_version": self.rule_version,
-                "mode": "rules_plus_bm25",
+                "mode": self.mode,
                 "gate_trace": gate_trace,
                 "missing_evidence": missing_evidence,
+                "what_to_check_next": what_to_check_next,
+                "impact_summary": impact_summary,
                 "recommendations": [],
-                "warnings": warnings + [
-                    "Case is dismissed; restoration recommendations are not eligible."
-                ],
+                "knowledge_warnings": [],
+                "rag_metadata": {
+                    "enabled": bool(getattr(self.rag_provider, "enabled", False)),
+                    "provider": getattr(self.rag_provider, "provider_name", "disabled"),
+                    "model": getattr(self.rag_provider, "model_name", "none"),
+                    "used": False,
+                    "fallback_reason": "Case dismissed; optional RAG skipped.",
+                    "used_source_ids": [],
+                    "used_evidence_ids": [],
+                    "retrieved_passage_count": 0,
+                    "summary": None,
+                },
+                "warnings": warnings
+                + ["Case is dismissed; restoration recommendations are not eligible."],
                 "generated_at": datetime.now(UTC),
             }
 
         # Combine applicability filter with BM25 lexical ranking for transparency
         query_text = f"{cand_type.replace('_', ' ')} {review_state} restoration monitoring verification"
-        bm25_scores = {r["rule_id"]: sc for r, sc in self.retriever.search(query_text, top_k=20)}
+        if recurrence_flagged:
+            query_text += " recurrence reopen adaptive"
+        if prior_recovery_evidence:
+            query_text += " recovery closure criteria"
+        bm25_scores = (
+            {r["rule_id"]: sc for r, sc in self.retriever.search(query_text, top_k=20, min_score=0.0)}
+            if self.mode != "rules"
+            else {}
+        )
 
         ev_ids = list(case.get("evidence_artifact_ids") or [])
         if not ev_ids:
             ev_ids = [f"{case_id}-rev-{case_rev}"]
 
         items: list[dict[str, Any]] = []
+        knowledge_warnings_set: set[str] = set()
         hyp_map = self.ranking_cfg.get("hypothetical_examples", {})
 
         for rule in self.rules:
             if cand_type not in rule.get("applies_to", []):
                 continue
-            valid_refs = self._validate_source_refs(rule.get("source_refs", []))
+            trig = rule.get("trigger_flag")
+            if trig == "recurrence_flagged" and not recurrence_flagged:
+                continue
+            if trig == "prior_recovery_evidence" and not prior_recovery_evidence:
+                continue
+
+            valid_refs, ref_warns = self._validate_source_refs(
+                rule.get("source_refs", []), jurisdiction=jurisdiction
+            )
+            knowledge_warnings_set.update(ref_warns)
             if not valid_refs:
                 continue  # Never emit recommendation without valid registered source
 
-            # Hard gate checks — NEVER bypassed by BM25 score or caller flags
+            # Hard gate checks — NEVER bypassed by BM25 score, LLM output, or caller flags
             blocked_reasons: list[str] = []
             if rule.get("require_reviewed_case") and not is_reviewed:
                 blocked_reasons.append(f"requires reviewed_disturbance state (current: {review_state})")
@@ -245,6 +434,8 @@ class RecommendationService:
                 blocked_reasons.append("missing accredited chemistry/lab data")
             if rule.get("requires_engineering_review") and not has_eng_review:
                 blocked_reasons.append("requires qualified engineering review")
+            if strict_access_gate and rule.get("requires_access_safety") and not has_access_safety:
+                blocked_reasons.append("missing land access permission / safety clearance")
 
             if rule.get("physical_intervention") and not is_reviewed:
                 # Strictly hide unreviewed physical intervention drafts from actionable proposals
@@ -254,6 +445,8 @@ class RecommendationService:
             approval_status = "blocked" if blocked_reasons else "pending"
             unc_level = "high" if (blocked_reasons or not has_field_survey) else "medium"
             unc_reasons = list(blocked_reasons) if blocked_reasons else ["field verification recommended"]
+            if rule.get("requires_access_safety") and not has_access_safety and not strict_access_gate:
+                unc_reasons.append("land access permission required before physical execution")
             if origin == "synthetic_demo":
                 unc_reasons.append("synthetic demonstration data")
 
@@ -273,6 +466,7 @@ class RecommendationService:
                     self.ranking_cfg,
                     data_origin=origin,
                     gate_passed=not blocked_reasons,
+                    criteria_provenance="specialist_scored",
                 )
             elif include_hypothetical_scores and rkey and rkey in hyp_map:
                 option_score = score_option(
@@ -280,6 +474,7 @@ class RecommendationService:
                     self.ranking_cfg,
                     data_origin="synthetic_demo",
                     gate_passed=not blocked_reasons,
+                    criteria_provenance="hypothetical_example",
                 )
 
             items.append(
@@ -307,6 +502,32 @@ class RecommendationService:
                 }
             )
 
+        # Optional grounded RAG explanation layer (strictly post-gate, safe deterministic fallback).
+        allowed_src_ids = {
+            ref["source_id"] for it in items for ref in it.get("source_refs", [])
+        }
+        retrieved_passages = (
+            self.knowledge_index.retrieve(
+                query_text,
+                top_k=8,
+                min_score=_MIN_RAG_BM25_SCORE,
+                allowed_source_ids=allowed_src_ids,
+            )
+            if allowed_src_ids and self.mode in {"rules_plus_bm25", "rag_optional"}
+            else []
+        )
+        effective_provider = self.rag_provider if self.mode == "rag_optional" else DisabledLLMProvider()
+        items, rag_meta, rag_warnings = apply_optional_rag_explanations(
+            provider=effective_provider,
+            case=case,
+            gate_trace=gate_trace,
+            deterministic_items=items,
+            retrieved_passages=retrieved_passages,
+            allowed_source_ids=allowed_src_ids,
+            allowed_evidence_ids=set(ev_ids),
+        )
+        warnings.extend(rag_warnings)
+
         items = rank_options(items)
         if not items:
             decision_status = "not_eligible"
@@ -330,10 +551,29 @@ class RecommendationService:
             "data_origin": origin,
             "decision_status": decision_status,
             "rule_version": self.rule_version,
-            "mode": "rules_plus_bm25",
+            "mode": self.mode,
             "gate_trace": gate_trace,
             "missing_evidence": missing_evidence,
+            "what_to_check_next": what_to_check_next,
+            "impact_summary": impact_summary,
             "recommendations": items,
+            "knowledge_warnings": sorted(knowledge_warnings_set),
+            "rag_metadata": rag_meta,
             "warnings": warnings,
             "generated_at": datetime.now(UTC),
         }
+
+    def compare_options_with_weights(
+        self,
+        rec_set: dict[str, Any],
+        scenarios: dict[str, dict[str, float]],
+        *,
+        criteria_overrides: dict[str, dict[str, float | None]] | None = None,
+    ) -> dict[str, Any]:
+        """Run read-only MCDA what-if weight comparison on an existing RecommendationSet."""
+        return compare_weight_scenarios(
+            list(rec_set.get("recommendations", [])),
+            scenarios,
+            self.ranking_cfg,
+            criteria_overrides=criteria_overrides,
+        )

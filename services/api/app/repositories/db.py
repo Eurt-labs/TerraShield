@@ -936,10 +936,18 @@ class TerraShieldRepository:
                 (target_state, new_rev, now, case_id),
             )
             # If case is dismissed, mark dependent draft/approved recovery plans as stale
+            # and reflect non-eligible recommendation status without altering prior audit records.
+            stale_plans_count = 0
             if target_state == "dismissed":
-                conn.execute(
+                cur_stale = conn.execute(
                     "UPDATE recovery_plans SET status = 'stale', updated_at = ? "
                     "WHERE case_id = ? AND status IN ('draft','approved')",
+                    (now, case_id),
+                )
+                stale_plans_count = int(cur_stale.rowcount or 0)
+                conn.execute(
+                    "UPDATE cases SET recommendation_status = 'not_eligible', updated_at = ? "
+                    "WHERE case_id = ?",
                     (now, case_id),
                 )
             review_id = f"REV-{uuid.uuid4().hex[:10].upper()}"
@@ -976,7 +984,11 @@ class TerraShieldRepository:
                 previous_state=prev_state,
                 new_state=target_state,
                 reason=reason,
-                payload={"review_id": review_id, "evidence_ids": evidence_ids},
+                payload={
+                    "review_id": review_id,
+                    "evidence_ids": evidence_ids,
+                    "stale_plans_marked": stale_plans_count,
+                },
             )
             updated_case = self._row_to_case(
                 conn.execute("SELECT * FROM cases WHERE case_id = ?", (case_id,)).fetchone()
@@ -1302,6 +1314,13 @@ class TerraShieldRepository:
                         raise RuntimeError(f"CONFLICT:{cur_rev}")
                     prev_status = item["status"]
                     if decision == "approve":
+                        case_row = conn.execute(
+                            "SELECT review_state FROM cases WHERE case_id = ?", (r["case_id"],)
+                        ).fetchone()
+                        if case_row and case_row["review_state"] == "dismissed":
+                            raise ValueError(
+                                "Cannot approve recommendation linked to a dismissed case."
+                            )
                         if prev_status in {"not_eligible", "rejected", "superseded"}:
                             raise ValueError(
                                 f"Cannot approve recommendation from status '{prev_status}'."

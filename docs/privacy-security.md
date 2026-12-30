@@ -1,16 +1,39 @@
-# Privacy, Security & Threat Model
+# Privacy, Security & Threat Model (`v0.4.0-backend-security`)
 
-## Key Controls Implemented in Foundation
-1. **Authorization & RBAC:** Six explicit roles (`demo_viewer`, `analyst`, `ecology_specialist`, `field_team`, `land_manager`, `admin`) enforced server-side via `require_permission` and transition matrices. Demo token endpoint is disabled outside `offline_demo`.
-2. **Input & SSRF protection:** GeoJSON ring closure/validity/area bounds (`validate_aoi_geojson`), date-window bounds (`MAX_WINDOW_DAYS`), strict HTTPS + host allowlist (`validate_allowlisted_url`) blocking arbitrary URL fetches.
-3. **Archive & filesystem safety:** Evidence ZIP verification rejects `../`, absolute paths, backslashes, symlinks, duplicate archive names (zip shadowing), and total uncompressed sizes > 100 MB (zip-bomb guard). Artifact downloads verify resolved path stays strictly inside `data_root` or `runtime_export_dir`.
-4. **Evidence integrity & audit:** Canonical sorted UTF-8 JSON (no NaN), streaming SHA-256 verification, optional Ed25519 signing adapter (private keys excluded from git), and SHA-256 hash-chained append-only `audit_events`.
-5. **Prompt-injection defense:** Deterministic eligibility gates run prior to any retrieval/optional LLM; untrusted case notes containing override directives are flagged and never executed.
-6. **HTTP hardening:** Request ID tracing (`X-Request-ID`), explicit CORS allowlist, `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy`, sanitized `ErrorEnvelope` responses.
-7. **Secrets hygiene:** `.env`, `*.key`, `*.pem`, `*.db`, large data, and checkpoints excluded via `.gitignore`.
+## Controls Implemented & Tested
+1. **Startup posture guard (`Settings.validate_security_posture`):** Refuses to boot in `production`
+   or non-`offline_demo` mode if `DEMO_AUTH_ENABLED=true` or `AUTH_SECRET` is weak/placeholder (`< 32` chars).
+2. **Authorization & BOLA/IDOR defense:** Six explicit RBAC roles (`demo_viewer`, `analyst`,
+   `ecology_specialist`, `field_team`, `land_manager`, `admin`) enforced server-side via
+   `require_permission` and transition matrices. Object-level scoping (`_origin_visible_to`) returns
+   `404` for restricted cases, jobs, plans, monitoring views, artifacts, and bundle verifications
+   when accessed by `demo_viewer`; `/audit` requires `read_cases` (`403` for `demo_viewer`).
+3. **Rate limiting & HTTP headers:** In-memory `SlidingWindowRateLimiter` returns HTTP `429` with
+   `Retry-After` and `ErrorEnvelope(code="RATE_LIMITED")`. Every response sets `X-Request-ID`,
+   `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy`,
+   `Permissions-Policy`, and `Cache-Control: no-store` on `/api/` routes.
+4. **Input, upload & SSRF defenses:** GeoJSON ring/topology/area validation, date-window bounds,
+   HTTPS + host-allowlist SSRF defense (`validate_allowlisted_url`), `sanitize_free_text()` null/control
+   byte stripping, `lat`/`lon` pair consistency, and `POST /api/v1/evidence/verify-upload` capped at
+   `MAX_UPLOAD_BYTES` (`413`) with streaming ZIP safety checks.
+5. **Archive & filesystem safety:** Evidence ZIP verification rejects `../`, absolute paths,
+   backslashes, symlinks, duplicate archive entries (zip shadowing), and uncompressed bombs > 100 MB.
+   Artifact downloads enforce root containment, `sanitize_download_filename()`,
+   `Content-Disposition: attachment`, `nosniff`, and `Cache-Control: private, no-store`.
+6. **Evidence integrity, Ed25519 & DB-level append-only audit:** Canonical sorted UTF-8 JSON (no NaN),
+   streaming SHA-256 manifests, optional Ed25519 signing/verification (`derive_public_key_pem()` or
+   `EVIDENCE_PUBLIC_KEY_PATH`, tested with ephemeral key in `tmp_path`), SHA-256 hash-chained
+   `audit_events`, and SQLite `BEFORE UPDATE` / `BEFORE DELETE` triggers (`002_backend_security_sqlite.sql`).
+7. **Structured non-sensitive logging:** `log_http_event()` emits JSON operational fields only —
+   never logs `Authorization`, tokens, cookies, API keys, or full request bodies.
+8. **Prompt-injection defense:** Deterministic eligibility gates run prior to retrieval/optional LLM;
+   directive-like case notes are treated strictly as inert data.
 
 ## Documented Prototype Limitations
-- Local `X-Demo-Role` header auth is strictly for local `offline_demo`; production deployments must disable `DEMO_AUTH_ENABLED` and replace with authenticated IdP/JWT sessions, TLS, CSRF protection (if cookies), and rate limiting.
-- SQLite append-only enforcement is at the application layer; production PostGIS should enforce `INSERT, SELECT` grants only on `audit_events`.
-- SHA-256 manifests prove byte integrity relative to the recorded manifest, **not** original source authenticity, chain-of-custody admissibility, or legal guilt.
-- Field observations require explicit `consent_confirmed: true`; `demo_viewer` sees `public_demo` scope only.
+- Local `X-Demo-Role` header auth is strictly for local `offline_demo`; production requires real
+  IdP/OIDC sessions, TLS, CSRF (if cookie auth), and Redis-backed distributed rate limiting.
+- SQLite append-only triggers prevent accidental/app-layer `UPDATE`/`DELETE` but cannot stop an OS
+  administrator replacing the SQLite file; production needs PostgreSQL role grants + external WORM anchor.
+- SHA-256 manifests and Ed25519 signatures verify byte integrity and keyholder signing relative to
+  the recorded manifest — **not** legal guilt, source authenticity without key PKI, or court admissibility.
+- Field observations require `consent_confirmed: true`; `demo_viewer` sees `public_demo` scope only.

@@ -2,12 +2,14 @@
 
 ## Active P0 Schema: SQLite WAL
 - Runtime DDL: `services/api/app/repositories/db.py`
-- Reference SQL migration: [`services/api/migrations/001_initial_sqlite.sql`](../services/api/migrations/001_initial_sqlite.sql)
+- Reference SQL migrations:
+  - [`services/api/migrations/001_initial_sqlite.sql`](../services/api/migrations/001_initial_sqlite.sql)
+  - [`services/api/migrations/002_backend_security_sqlite.sql`](../services/api/migrations/002_backend_security_sqlite.sql) (`idempotency_keys`, provenance indexes, and DB-level `BEFORE UPDATE`/`BEFORE DELETE` append-only triggers on `audit_events`)
 - Foreign keys enabled (`PRAGMA foreign_keys = ON`), WAL journal mode enabled, thread-safe transactional writes.
-- Applied version tracked in `schema_migrations` (`001_initial_sqlite`).
+- Applied versions tracked in `schema_migrations` (`001_initial_sqlite`, `002_backend_security_sqlite`).
 
 ### Tables
-`schema_migrations`, `users`, `aois`, `source_registry`, `scenes`, `analysis_jobs`, `cases`,
+`schema_migrations`, `users`, `aois`, `source_registry`, `scenes`, `analysis_jobs`, `idempotency_keys`, `cases`,
 `review_events`, `field_observations`, `artifacts`, `evidence_bundles`, `recommendation_sets`,
 `recovery_plans`, `action_tasks`, `monitoring_indicators`, `monitoring_observations`, `audit_events`.
 

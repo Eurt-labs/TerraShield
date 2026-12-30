@@ -3,6 +3,39 @@
 All notable changes to TerraShield 2.0 are recorded in this file and tracked via git history at
 https://github.com/Eurt-labs/TerraShield.git.
 
+## [0.4.0-backend-security] — 2026-12-30
+
+### Added
+- **Security hardening (`services/api/app/api/security.py`, `config.py`, `main.py`):** Added
+  `Settings.validate_security_posture()` (blocks placeholder `AUTH_SECRET` or `DEMO_AUTH_ENABLED=true`
+  outside `offline_demo`/dev), `SlidingWindowRateLimiter` (`429 RATE_LIMITED` + `Retry-After`),
+  `sanitize_download_filename()`, `sanitize_free_text()`, safe JSON HTTP request logging,
+  `Permissions-Policy`, and `Cache-Control: no-store` on `/api/` responses.
+- **SQLite migration `002_backend_security_sqlite.sql`:** Added `idempotency_keys` table,
+  provenance indexes, and DB-level `BEFORE UPDATE` / `BEFORE DELETE` append-only triggers on
+  `audit_events`. Wired `aois`, `scenes`, `source_registry` sync, and `list_applied_migrations()`.
+- **New API routes (`34 paths / 39 HTTP operations`):** Added cooperative job cancellation
+  (`POST /api/v1/analyses/{job_id}/cancel`), `Idempotency-Key` support on `POST /api/v1/analyses`,
+  and bounded multipart ZIP verification (`POST /api/v1/evidence/verify-upload`, `413` size guard).
+- **Ed25519 signature verification:** Added `derive_public_key_pem()` (`evidence/sign/ed25519.py`)
+  and wired public-key verification into `POST /api/v1/evidence/{bundle_id}/verify` and
+  `/verify-upload`.
+- **Full geospatial + ML integration (`services/api/app/services/pipeline.py`, `exporter.py`):**
+  Integrated `InferencePipeline` (`SpectralBaselineAdapter` + `ForestBaselineAdapter`),
+  `check_radiometric_compatibility()`, `check_same_season_compatibility()`, optional
+  `prior_forest_mask` + follow-up temporal persistence, `evaluate_receptor_overlays()`,
+  `render_quality_png()` (also bundled in evidence ZIP), `compute_image_overlay_bounds_wgs84()`,
+  geodesic area cross-check, and safe `code_commit` recording.
+- **Tests:** Added `tests/test_security_and_backend.py` (34 total pytest tests passing).
+
+### Fixed
+- Migrated `services/api/app/services/pipeline.py` from `shapely.ops.transform` to
+  `transform_geometry_crs()` (eliminating the last Shapely deprecation warning repo-wide).
+- Tightened BOLA object-level authorization scoping across jobs, plans, monitoring, evidence
+  verification, artifact downloads (`Content-Disposition: attachment`, `nosniff`, `no-store`),
+  and `/audit` (`403` for `demo_viewer`); enforced `lat`/`lon` pair consistency on field observations.
+- Replaced deprecated `HTTP_413_REQUEST_ENTITY_TOO_LARGE` with `HTTP_413_CONTENT_TOO_LARGE`.
+
 ## [0.3.0-ml] — 2026-12-30
 
 ### Added

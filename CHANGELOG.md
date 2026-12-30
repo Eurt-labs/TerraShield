@@ -41,6 +41,12 @@ https://github.com/Eurt-labs/TerraShield.git.
 - Prevented `needs_verification` tasks from starting as `draft` (so approving a plan never clears missing
   prerequisites silently).
 
+### Handoff & Verification (2026-12-30)
+- Updated `docs/HANDOFF.md` for `v0.5.0-restoration` (`e0732cd` / `be7a16a`) and recorded fresh verification
+  across backend (`ruff` passed, `pytest` `42 passed, 3 warnings in 14.66s`), OpenAPI zero drift
+  (`35 paths / 40 HTTP operations`), `uv lock --check` (90 packages), frontend (`typecheck` exit 0, Vitest
+  `1/1 passed` in `5.05s`, `vite build` `1.12s`), and clean secret/restricted-data scans.
+
 ## [0.4.0-backend-security] — 2026-12-30
 
 ### Added

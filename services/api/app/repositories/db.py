@@ -6,15 +6,80 @@ import json
 import sqlite3
 import threading
 import uuid
+from collections.abc import Iterator
 from contextlib import contextmanager
 from datetime import UTC, datetime
 from pathlib import Path
-from typing import Any, Iterator
+from typing import Any
 
 from evidence.audit.chain import compute_event_hashes
 
 _SCHEMA_SQL = """
 PRAGMA foreign_keys = ON;
+
+CREATE TABLE IF NOT EXISTS schema_migrations (
+    version TEXT PRIMARY KEY,
+    description TEXT NOT NULL,
+    applied_at TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS users (
+    user_id TEXT PRIMARY KEY,
+    display_name TEXT NOT NULL,
+    role TEXT NOT NULL,
+    status TEXT NOT NULL DEFAULT 'active',
+    is_demo_identity INTEGER NOT NULL DEFAULT 1,
+    created_at TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS aois (
+    aoi_id TEXT PRIMARY KEY,
+    label TEXT NOT NULL,
+    geometry_wgs84_json TEXT NOT NULL,
+    bbox_json TEXT NOT NULL,
+    area_ha REAL NOT NULL,
+    data_origin TEXT NOT NULL,
+    created_by TEXT NOT NULL,
+    created_at TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS source_registry (
+    source_id TEXT PRIMARY KEY,
+    type TEXT NOT NULL,
+    provider TEXT NOT NULL,
+    title TEXT NOT NULL,
+    url TEXT NOT NULL,
+    version TEXT NOT NULL,
+    checked_date TEXT NOT NULL,
+    scope TEXT NOT NULL,
+    jurisdiction TEXT,
+    license TEXT NOT NULL,
+    permitted_use TEXT NOT NULL,
+    redistribution TEXT NOT NULL,
+    attribution TEXT NOT NULL,
+    verification_status TEXT NOT NULL,
+    metadata_json TEXT NOT NULL DEFAULT '{}'
+);
+
+CREATE TABLE IF NOT EXISTS scenes (
+    id TEXT PRIMARY KEY,
+    provider TEXT NOT NULL,
+    collection TEXT NOT NULL,
+    item_id TEXT NOT NULL,
+    acquired_at TEXT NOT NULL,
+    bbox_json TEXT NOT NULL,
+    geometry_json TEXT NOT NULL,
+    epsg INTEGER,
+    processing_level TEXT NOT NULL DEFAULT 'L2A',
+    cloud_cover_percent REAL,
+    native_resolution_json TEXT NOT NULL DEFAULT '{}',
+    assets_json TEXT NOT NULL DEFAULT '{}',
+    license TEXT,
+    data_origin TEXT NOT NULL DEFAULT 'observed_public',
+    cache_state TEXT NOT NULL DEFAULT 'remote_available',
+    retrieved_at TEXT,
+    UNIQUE(provider, collection, item_id)
+);
 
 CREATE TABLE IF NOT EXISTS analysis_jobs (
     job_id TEXT PRIMARY KEY,
@@ -247,6 +312,8 @@ CREATE INDEX IF NOT EXISTS idx_reviews_case ON review_events(case_id);
 CREATE INDEX IF NOT EXISTS idx_audit_entity ON audit_events(entity_id);
 CREATE INDEX IF NOT EXISTS idx_tasks_plan ON action_tasks(plan_id);
 CREATE INDEX IF NOT EXISTS idx_mon_obs_plan ON monitoring_observations(plan_id);
+CREATE INDEX IF NOT EXISTS idx_rec_case ON recommendation_sets(case_id);
+CREATE INDEX IF NOT EXISTS idx_scenes_acquired ON scenes(acquired_at);
 """
 
 
@@ -275,6 +342,13 @@ class TerraShieldRepository:
             conn = self._connect()
             try:
                 conn.executescript(_SCHEMA_SQL)
+                conn.execute(
+                    """
+                    INSERT OR IGNORE INTO schema_migrations (version, description, applied_at)
+                    VALUES (?, ?, ?)
+                    """,
+                    ("001_initial_sqlite", "Initial TerraShield 2.0 modular monolith schema", utc_now_iso()),
+                )
                 conn.commit()
             finally:
                 conn.close()
@@ -509,7 +583,7 @@ class TerraShieldRepository:
         with self._tx() as conn:
             conn.execute(
                 """
-                INSERT OR REPLACE INTO cases (
+                INSERT INTO cases (
                     case_id, revision, analysis_job_id, site_label, origin, candidate_type,
                     geometry_json, measurement_crs, before_window_json, after_window_json,
                     source_scene_ids_json, effective_grid_resolution_m, changed_area_ha,
@@ -518,6 +592,33 @@ class TerraShieldRepository:
                     persistence_status, evidence_artifact_ids_json, metrics_snapshot_json,
                     warnings_json, notes, created_at, updated_at
                 ) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
+                ON CONFLICT(case_id) DO UPDATE SET
+                    revision = excluded.revision,
+                    analysis_job_id = excluded.analysis_job_id,
+                    site_label = excluded.site_label,
+                    origin = excluded.origin,
+                    candidate_type = excluded.candidate_type,
+                    geometry_json = excluded.geometry_json,
+                    measurement_crs = excluded.measurement_crs,
+                    before_window_json = excluded.before_window_json,
+                    after_window_json = excluded.after_window_json,
+                    source_scene_ids_json = excluded.source_scene_ids_json,
+                    effective_grid_resolution_m = excluded.effective_grid_resolution_m,
+                    changed_area_ha = excluded.changed_area_ha,
+                    valid_coverage_fraction = excluded.valid_coverage_fraction,
+                    confidence_json = excluded.confidence_json,
+                    priority_json = excluded.priority_json,
+                    boundary_json = excluded.boundary_json,
+                    review_state = excluded.review_state,
+                    recommendation_status = excluded.recommendation_status,
+                    algorithm_version = excluded.algorithm_version,
+                    model_id = excluded.model_id,
+                    persistence_status = excluded.persistence_status,
+                    evidence_artifact_ids_json = excluded.evidence_artifact_ids_json,
+                    metrics_snapshot_json = excluded.metrics_snapshot_json,
+                    warnings_json = excluded.warnings_json,
+                    notes = excluded.notes,
+                    updated_at = excluded.updated_at
                 """,
                 (
                     case["case_id"],
@@ -996,6 +1097,10 @@ class TerraShieldRepository:
                         raise RuntimeError(f"CONFLICT:{cur_rev}")
                     prev_status = item["status"]
                     if decision == "approve":
+                        if prev_status in {"not_eligible", "rejected", "superseded"}:
+                            raise ValueError(
+                                f"Cannot approve recommendation from status '{prev_status}'."
+                            )
                         if prev_status == "needs_verification":
                             raise ValueError(
                                 "Cannot approve recommendation while hard-gate prerequisites are missing."
@@ -1281,6 +1386,10 @@ class TerraShieldRepository:
                 "SELECT review_state FROM cases WHERE case_id = ?", (row["case_id"],)
             ).fetchone()
             if decision == "approve":
+                if prev_status not in {"draft", "blocked"}:
+                    raise ValueError(
+                        f"Cannot approve plan in status '{prev_status}'; only draft/blocked plans can be approved."
+                    )
                 if case_row and case_row["review_state"] == "dismissed":
                     raise ValueError("Cannot approve a plan linked to a dismissed case.")
                 if not prerequisites_verified:

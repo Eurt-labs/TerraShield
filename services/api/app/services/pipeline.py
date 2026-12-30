@@ -9,18 +9,13 @@ from pathlib import Path
 from typing import Any
 
 import numpy as np
+from pyproj import Transformer
 from rasterio.features import rasterize
 from shapely.ops import transform as shapely_transform
-from pyproj import Transformer
 
 from app.config import Settings
 from app.repositories.db import TerraShieldRepository
 from evidence.manifest.builder import sha256_file
-from geospatial.ingestion.providers import (
-    EarthSearchSTACProvider,
-    LocalManifestProvider,
-)
-from geospatial.ingestion.validation import infer_utm_crs, validate_aoi_geojson
 from geospatial.indices.spectral import (
     compute_index_deltas,
     compute_review_priority,
@@ -28,6 +23,11 @@ from geospatial.indices.spectral import (
     compute_valid_coverage_fraction,
     screen_forest_disturbance,
 )
+from geospatial.ingestion.providers import (
+    EarthSearchSTACProvider,
+    LocalManifestProvider,
+)
+from geospatial.ingestion.validation import infer_utm_crs, validate_aoi_geojson
 from geospatial.overlay.context import evaluate_boundary_overlay
 from geospatial.preprocess.alignment import (
     SPECTRAL_BANDS,

@@ -12,7 +12,6 @@ from app.repositories.db import TerraShieldRepository
 from evidence.manifest.builder import (
     build_manifest,
     canonical_json_bytes,
-    sha256_file,
     write_evidence_bundle,
 )
 from evidence.report.pdf import generate_summary_html, generate_summary_pdf

@@ -178,8 +178,13 @@ def verify_evidence_bundle(
     with zipfile.ZipFile(zip_path, mode="r") as zf:
         total_uncompressed = 0
         present_names: set[str] = set()
+        seen_raw_names: set[str] = set()
         for info in zf.infolist():
             name = info.filename
+            if name in seen_raw_names:
+                rejected.append(f"<duplicate_entry:{name}>")
+                continue
+            seen_raw_names.add(name)
             if not is_safe_archive_path(name) or (info.external_attr >> 16) & 0o170000 == 0o120000:
                 rejected.append(name)
                 continue

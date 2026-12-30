@@ -12,6 +12,15 @@
 > `synth-hard-negative-demo`) are **synthetic demonstration data** (`synthetic_demo`)
 > — NOT real satellite imagery.
 
+## Video walkthrough
+
+[![Play the TerraShield Windows tutorial, from startup to recovery monitoring](docs/tutorial-preview.jpg)](https://raw.githubusercontent.com/Eurt-labs/TerraShield/main/TerraShield-Step-by-Step.mp4)
+
+[**▶ Watch the narrated tutorial**](https://raw.githubusercontent.com/Eurt-labs/TerraShield/main/TerraShield-Step-by-Step.mp4) · [Download MP4](TerraShield-Step-by-Step.mp4?raw=true) · 5 min 20 sec · English · 1080p
+
+Follow a synthetic case through analysis, evidence verification, recovery planning and monitoring.
+The walkthrough starts with the Windows launch commands after [initial setup](#prerequisites).
+
 ## Singrauli satellite comparison
 
 Select **Singrauli, India · Sentinel-2 L2A** on Overview. Toggle **Before** and **After**

@@ -7,6 +7,7 @@ https://github.com/Eurt-labs/TerraShield.git.
 
 ### Added
 
+- Linked the narrated Windows walkthrough from the README with a clickable video preview.
 - Singrauli offline Sentinel-2 L2A comparison, map date controls, reproducible clipping script,
   source metadata and an API regression test comparing the overview and case images.
 

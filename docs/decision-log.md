@@ -26,3 +26,7 @@
 - **Decision:** Keep offline `rules-v1.1` + BM25 (`BM25KnowledgeIndex`) as the default recommendation engine and ship `restoration/retrieval/rag.py` behind an injectable `LLMExplanationProvider` (`DisabledLLMProvider` default; zero network/API keys).
 - **Rationale:** Satisfies Master Brief §9.3–§9.4 while guaranteeing hard eligibility gates run prior to any LLM call, strict citation/evidence/unsafe-claim validation blocks hallucinations and gate overrides, and malformed/unsafe outputs fall back deterministically.
 - **Safety trade-off:** `access_safety_gate` is always disclosed in `gate_trace` and `missing_evidence`; `strict_access_gate=True` additionally blocks draft assessment options when land access permission is absent, while plan tasks derived from `needs_verification` items always start with `status="blocked"`.
+
+## ADR-007: Offline-First MapLibre GL JS with SVG Grid Fallback & Authenticated Blob Previews (2026-12-30)
+- **Decision:** Configure MapLibre GL JS with a blank inline style (zero external tile dependencies) and dynamically import it with a georeferenced WGS84 SVG coordinate-grid fallback when WebGL is unavailable (e.g., headless environments / `jsdom`). Fetch preview PNG layers via `fetchArtifactBlob()` with `X-Demo-Role` headers and revocable `URL.createObjectURL()` handles.
+- **Rationale:** Guarantees full offline demo reliability without fabricated basemaps, keeps role headers out of URLs, code-splits `maplibre-gl` (`1,059 kB` lazy chunk), and lets component tests run cleanly in `jsdom`.

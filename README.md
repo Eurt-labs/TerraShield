@@ -25,7 +25,7 @@
 | Evidence bundle & tamper check | **Implemented** | Canonical JSON, SHA-256, ZIP traversal/duplicate guards, optional Ed25519 sign/verify, `POST /api/v1/evidence/verify-upload`, PDF/HTML report, CLI verifier |
 | Hash-chained audit log | **Implemented** | Append-only SHA-256 chained events verified via `/api/v1/cases/{id}/audit` |
 | Deterministic restoration engine & optional RAG | **Implemented** | `rules-v1.1` (11 rules, 7 hard gates before rules/MCDA/RAG), source registry, BM25 knowledge index, tie-aware MCDA + `/compare` what-if, gated draft plans, semantic/seasonal monitoring checks; `LLM_PROVIDER=disabled` default |
-| Web frontend shell (`apps/web/`) | **Foundation shell** | Accessible React + TypeScript + Vite workspace wired to live API; MapLibre swipe/charts planned |
+| Web frontend (`apps/web/`) | **Implemented (map-first)** | Original React 19 + TypeScript + Vite + MapLibre GL JS (offline grid + SVG fallback) + Recharts UI wired to all `35 paths / 40 ops`: swipe comparison, case review, evidence upload tamper check, impact/`what_to_check_next`, 7-gate recommendations + MCDA `/compare`, draft plans/`blocked` tasks, comparable/synthetic monitoring charts |
 | Trained 6-band U-Net / Siamese CD | **Interfaces & CLI ready (P1)** | `ml/infer/{base,mine_unet,linear_baseline,pipeline}.py` + `ml/train/` + `ml/evaluate/run_benchmark.py`; **no trained checkpoint bundled** and real Indian holdout not yet evaluated |
 | Sentinel-1 SAR / live LLM | **Planned (P1)** | Optional RAG adapter implemented with strict validation/fallback, disabled by default (`LLM_PROVIDER=disabled`) |
 | Waste dumps / riverbed / carbon | **Future research (P2)** | Explicitly out of P0 scope |

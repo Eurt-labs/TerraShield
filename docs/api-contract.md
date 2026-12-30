@@ -31,11 +31,11 @@ uv run python scripts/export_openapi.py
 | Plans & Tasks | `GET /api/v1/cases/{case_id}/plans`, `POST /api/v1/cases/{case_id}/plans`, `GET /api/v1/plans`, `GET /api/v1/plans/{plan_id}`, `PATCH /api/v1/plans/{plan_id}`, `POST /api/v1/plans/{plan_id}/review`, `POST /api/v1/plans/{plan_id}/tasks`, `PATCH /api/v1/tasks/{task_id}` |
 | Monitoring | `GET /api/v1/plans/{plan_id}/monitoring`, `POST /api/v1/plans/{plan_id}/monitoring/observations`, `POST /api/v1/plans/{plan_id}/monitoring/review` |
 
-### Frontend TypeScript Contract Note
-`apps/web/src/api/types.ts` currently covers the overview/shell contracts (`PublicConfig`,
-`SourceRegistryRecord`, `DemoSiteInfo`, `AnalysisJobResponse`, `CaseSummary`, `PaginatedCases`,
-`RecoveryPlanSummary`, `ErrorEnvelope`). Expand `types.ts` (or generate from `docs/openapi.json`)
-before building the Case Detail, Evidence, Recommendation, Task Board, and Monitoring screens.
+### Frontend TypeScript Contract Note (`v0.6.0-frontend`)
+`apps/web/src/api/types.ts` and `apps/web/src/api/client.ts` now cover all **35 paths / 40 HTTP
+operations** in `docs/openapi.json` (including scene search, `/cancel`, case detail/context/review/
+field observations, evidence export/verify/`verify-upload`/audit, recommendations/`/compare`/review,
+recovery plans/tasks, and monitoring observations/`monitoring_summary`/review).
 
 ### Geospatial v0.2.0 Compatibility Note
 All 32 paths / 37 HTTP operations remain unchanged with zero drift (`docs/openapi.json` matches

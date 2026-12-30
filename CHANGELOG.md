@@ -3,6 +3,33 @@
 All notable changes to TerraShield 2.0 are recorded in this file and tracked via git history at
 https://github.com/Eurt-labs/TerraShield.git.
 
+## [0.6.0-frontend] — 2026-12-30
+
+### Added
+- **Full typed frontend contracts (`apps/web/src/api/`):** Expanded `types.ts` and `client.ts` to cover
+  all **35 paths / 40 HTTP operations** in `docs/openapi.json`; added `useArtifactImage.ts` for
+  authenticated PNG previews via revocable object URLs and safe blob downloads.
+- **Original map-first design system & primitives (`src/styles/app.css`, `src/components/StatusPrimitives.tsx`):**
+  Non-color-only `OriginBadge`/`BoundaryBadge`/`StatusPill`, accessible roving-focus `TabBar`,
+  container-responsive `ResponsiveTable`, native `<dialog>` `ConfirmDialog`, styled native range sliders,
+  and forced-colors / reduced-motion support.
+- **Offline MapLibre GL JS map & swipe viewer (`src/features/map/`):** `TerraMap.tsx` (lazy MapLibre
+  inline blank style + georeferenced `overlay_bounds_wgs84` PNG overlays + AOI/candidate GeoJSON +
+  WGS84 SVG grid fallback when WebGL is absent) and `BeforeAfterSwipe.tsx` (native `<input type="range">`
+  wipe viewer for RGB, SWIR false-color, and NDVI pairs with mask/quality overlays).
+- **Investigation, Case Review & Evidence UI (`src/features/analyses/`, `src/features/cases/`):**
+  `AnalysesPanel.tsx` (demo site or GeoJSON import, scene search, `Idempotency-Key`, live polling
+  `<progress>`, `/cancel`), `CasesWorkspace.tsx` (`<search>` filters, case detail tabs, review workflow
+  with `expected_revision`/`409` handling, consented field observations), and `EvidencePanel.tsx`
+  (artifact SHA-256 table, export bundle, verify integrity, `verify-upload` ZIP tamper demo, audit chain).
+- **Impact, Recommendations, Recovery & Sources UI (`src/features/recommendations/`, `recovery/`, `sources/`):**
+  Receptor screening cards, `receptor_overlays` distance table, `what_to_check_next`, 7-gate `gate_trace`,
+  specialist review forms, MCDA `/compare` what-if table, draft plan builder, `blocked`/`draft` task board,
+  approval gate checkbox, `monitoring_summary` (`can_auto_close: false`), Recharts `LineChart`
+  (`connectNulls={false}` over comparable/synthetic-labeled points only), and 11-source registry disclosures.
+- **Tests:** Expanded `tests/App.test.tsx` (2 tests) and added `tests/Workflows.test.tsx` (4 tests) plus
+  `ResizeObserver`/WebGL stubs in `tests/setup.ts` (**6/6 passed**, `typecheck` exit `0`, `vite build` `6.12s`).
+
 ## [0.5.0-restoration] — 2026-12-30
 
 ### Added

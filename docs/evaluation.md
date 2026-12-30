@@ -32,7 +32,7 @@ Measured via `.venv\Scripts\python.exe ml/evaluate/run_benchmark.py` (`evaluatio
 | Live STAC discovery (`--dry-run`) | `.venv\Scripts\python.exe scripts/fetch_singrauli_demo.py --dry-run` | Blocked by sandbox network policy (`earth-search.aws.element84.com`); mocked STAC tests pass |
 | OpenAPI contract freshness | `scripts/export_openapi.py` + `git diff --stat docs/openapi.json` | Passed (**35 paths / 40 HTTP operations**, zero drift) |
 | Python lockfile check | `uv lock --check` | Passed (90 packages resolved) |
-| Frontend typecheck / test / build | `npm.cmd --prefix apps/web run typecheck && npm.cmd --prefix apps/web test && npm.cmd --prefix apps/web run build` | Passed (`typecheck` exit 0, Vitest **1/1 passed** in 5.05s, `vite build` **1.12s**; no `apps/web/` edits in `v0.2.0`–`v0.5.0`; prod `npm audit --omit=dev`: **0 vulnerabilities**, `5` dev-only advisories) |
+| Frontend typecheck / test / build | `npm.cmd --prefix apps/web run typecheck && npm.cmd --prefix apps/web test && npm.cmd --prefix apps/web run build` | Passed (`typecheck` exit 0, Vitest **6/6 passed** in 2 files / 7.86s, `vite build` **6.12s** with lazy `maplibre-gl` chunk; prod `npm audit --omit=dev`: **0 vulnerabilities**, `5` dev-only advisories) |
 | Docker Compose / PostGIS migration | N/A | **Not executed** (Docker/PostgreSQL not installed locally) |
 
 ## 4. Planned Real-World Evaluation Protocol

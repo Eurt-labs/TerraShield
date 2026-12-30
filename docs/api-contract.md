@@ -42,6 +42,11 @@ All 32 paths / 37 HTTP operations remain unchanged with zero drift (`docs/openap
 FastAPI output). `GET /api/v1/demo/sites` now serves all 3 `synthetic_demo` sites from
 `data/demo/manifest.json` (`schema_version: "1.1"`).
 
+### AI/ML v0.3.0 Compatibility Note
+All 32 paths / 37 HTTP operations remain unchanged with zero drift (`docs/openapi.json` matches
+FastAPI output). `GET /api/v1/config/public` continues to report `is_trained_model: false` and
+`calibrated: false` for the active `spectral-baseline-screen (baseline-v1)` detector.
+
 ## Deferred Optional Routes (P1)
 - `GET /api/v1/tiles/{layer_id}/{z}/{x}/{y}` (dynamic COG/TiTiler tile serving; P0 uses rendered RGBA PNG artifacts via `/api/v1/artifacts/{id}/download`).
 - `POST /api/v1/analyses/{job_id}/cancel` (not claimed until cooperative cancellation is wired).

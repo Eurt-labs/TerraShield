@@ -66,6 +66,9 @@ uv run pytest
 # Re-export OpenAPI contract
 uv run python scripts/export_openapi.py
 
+# Run synthetic baseline code-verification benchmark (NOT real-world accuracy)
+uv run python ml/evaluate/run_benchmark.py
+
 # Verify an exported evidence bundle ZIP from CLI
 uv run python -m evidence.verify_cli path/to/BND-XXXX.zip
 

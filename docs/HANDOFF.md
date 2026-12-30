@@ -3,7 +3,7 @@
 **Date:** 30 December 2026  
 **Role Completed:** AI/ML Engineer (`v0.3.0-ml`, following Geospatial `v0.2.0-geospatial` & Lead Architect `v0.1.0-foundation`)  
 **Repository:** `https://github.com/Eurt-labs/TerraShield.git` (`main`)  
-**Commit Chain:** `81024d5` → `8fa88e0` (`v0.1.0-foundation`) → `38a4193` (`v0.2.0-geospatial`) → `v0.3.0-ml`  
+**Commit Chain:** `81024d5` → `8fa88e0` (`v0.1.0-foundation`) → `38a4193` (`v0.2.0-geospatial`) → `731618d` / `7f2bbdf` (`v0.3.0-ml`)  
 
 > **Mandatory Truthfulness Rule:** No external labeled dataset is downloaded yet, **no trained
 > neural or linear checkpoint is bundled**, `is_trained_model: false` / `calibrated: false` for
@@ -82,7 +82,8 @@
 - `ml/splits/spatial.py` — `bbox` field, `verify_no_spatial_leakage()`, `save_split_manifest()`
 - `ml/infer/base.py` — `ForestDisturbanceDetector`, `ForestBaselineAdapter`, `load_verified_checkpoint_manifest()`
 - `ml/evaluate/metrics.py` — rank-aware `cc_label`, ECE, val threshold calibration, collection aggregation
-- `README.md`, `CHANGELOG.md`, `docs/model-card.md`, `docs/evaluation.md`, `docs/HANDOFF.md`
+- `ml/train/train_mine_unet.py` — replaced unnecessary round-trip `torch.isfinite(torch.from_numpy(...))` with `np.where(np.isfinite(...))` and verified CLI `--help` + exit code `2` when PyTorch is absent
+- `README.md`, `CHANGELOG.md`, `docs/api-contract.md`, `docs/model-card.md`, `docs/evaluation.md`, `docs/HANDOFF.md`
 
 ---
 

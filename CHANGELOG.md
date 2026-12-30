@@ -33,6 +33,13 @@ https://github.com/Eurt-labs/TerraShield.git.
   probability arrays (used by `calibrate_threshold_on_val`) and 2D rasters both work cleanly.
 - **`ml/datasets/loader.py`:** Aligned synthetic reference masks from source 20x20 transform onto
   snapped `TargetGrid` via nearest-neighbor resampling, fixing a 1-pixel bbox-snap offset.
+- **`ml/train/train_mine_unet.py`:** Simplified non-finite masking to `np.where(np.isfinite(x_np), x_np, 0.0)`
+  and verified clean CLI exit code `2` when PyTorch is absent.
+
+### Handoff & Audit (2026-12-30)
+- Updated `README.md`, `docs/api-contract.md`, and `docs/HANDOFF.md` with `ml/evaluate/run_benchmark.py`
+  command, `v0.3.0-ml` OpenAPI compatibility note (`32 paths / 37 HTTP operations`, zero drift),
+  exact commit references (`731618d` / `7f2bbdf`), and verified absence of secrets/checkpoints.
 
 ## [0.2.0-geospatial] — 2026-12-30
 

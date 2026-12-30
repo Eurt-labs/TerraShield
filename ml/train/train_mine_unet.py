@@ -13,6 +13,8 @@ import json
 import sys
 from pathlib import Path
 
+import numpy as np
+
 from ml.datasets.loader import (
     CANONICAL_BAND_ORDER,
     PREPROCESSING_CONTRACT,
@@ -76,8 +78,7 @@ def main(argv: list[str] | None = None) -> int:
         model.train()
         for sample in by_key["train"]:
             x_np = apply_channel_normalization(sample.stack, norm_stats)
-            x_np = x_np.copy()
-            x_np[~torch.isfinite(torch.from_numpy(x_np)).numpy()] = 0.0
+            x_np = np.where(np.isfinite(x_np), x_np, 0.0).astype(np.float32)
             x = torch.from_numpy(x_np).unsqueeze(0).to(device)
             y = torch.from_numpy(sample.label_mask.astype("float32")).unsqueeze(0).unsqueeze(0).to(device)
             vm = torch.from_numpy(sample.valid_mask.astype("float32")).unsqueeze(0).unsqueeze(0).to(device)

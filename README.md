@@ -16,7 +16,7 @@
 
 | Area | Status | Notes |
 |---|---|---|
-| Modular monorepo & shared contracts | **Implemented** | Pydantic v2 + FastAPI OpenAPI 3.1 (`34 paths / 39 operations` in `docs/openapi.json`) + TS overview types |
+| Modular monorepo & shared contracts | **Implemented** | Pydantic v2 + FastAPI OpenAPI 3.1 (`35 paths / 40 operations` in `docs/openapi.json`) + TS overview types |
 | Persistence & migrations | **Implemented (SQLite)** | `services/api/app/repositories/db.py` + `migrations/001_initial_sqlite.sql` & `002_backend_security_sqlite.sql` (idempotency keys + append-only audit triggers); `002_postgis_target.sql` is design reference (P1) |
 | Backend security & bounded jobs | **Implemented** | Startup posture check, sliding-window rate limit (`429`), BOLA scoping, `Idempotency-Key`, cooperative `/cancel`, safe JSON logging, `attachment`/`nosniff` downloads |
 | Offline synthetic demo fixtures | **Implemented** | 3 `synthetic_demo` sites / 8 scenes (~55.2 KB total): exact `0.16 ha` grid, 3-epoch forest persistence vs transient recovery + watercourse, and hard-negative water/shadow/cloudy scenes |
@@ -24,10 +24,10 @@
 | Earth Search STAC & dataset cache | **Adapter & script ready** | `fetch_window()` `/vsicurl/` COG read, retry/SSRF guards, SHA-256 `DatasetCacheManager`, `DatasetManager`, and `scripts/fetch_singrauli_demo.py --download` (requires outbound HTTPS outside sandbox) |
 | Evidence bundle & tamper check | **Implemented** | Canonical JSON, SHA-256, ZIP traversal/duplicate guards, optional Ed25519 sign/verify, `POST /api/v1/evidence/verify-upload`, PDF/HTML report, CLI verifier |
 | Hash-chained audit log | **Implemented** | Append-only SHA-256 chained events verified via `/api/v1/cases/{id}/audit` |
-| Deterministic restoration engine | **Implemented** | Hard gates before rules, source registry, BM25 retrieval, MCDA ranking, draft plans, monitoring checks |
+| Deterministic restoration engine & optional RAG | **Implemented** | `rules-v1.1` (11 rules, 7 hard gates before rules/MCDA/RAG), source registry, BM25 knowledge index, tie-aware MCDA + `/compare` what-if, gated draft plans, semantic/seasonal monitoring checks; `LLM_PROVIDER=disabled` default |
 | Web frontend shell (`apps/web/`) | **Foundation shell** | Accessible React + TypeScript + Vite workspace wired to live API; MapLibre swipe/charts planned |
 | Trained 6-band U-Net / Siamese CD | **Interfaces & CLI ready (P1)** | `ml/infer/{base,mine_unet,linear_baseline,pipeline}.py` + `ml/train/` + `ml/evaluate/run_benchmark.py`; **no trained checkpoint bundled** and real Indian holdout not yet evaluated |
-| Sentinel-1 SAR / RAG LLM | **Planned (P1)** | LLM disabled by default (`LLM_PROVIDER=disabled`) |
+| Sentinel-1 SAR / live LLM | **Planned (P1)** | Optional RAG adapter implemented with strict validation/fallback, disabled by default (`LLM_PROVIDER=disabled`) |
 | Waste dumps / riverbed / carbon | **Future research (P2)** | Explicitly out of P0 scope |
 
 ## Prerequisites

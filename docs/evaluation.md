@@ -1,4 +1,4 @@
-# Evaluation Report (`v0.4.0-backend-security` — 2026-12-30)
+# Evaluation Report (`v0.5.0-restoration` — 2026-12-30)
 
 > **Truthfulness notice:** No real-world satellite detection accuracy, F1, IoU, calibration curve,
 > or ecological recovery metrics have been measured yet because no independent labeled Indian
@@ -27,10 +27,10 @@ Measured via `.venv\Scripts\python.exe ml/evaluate/run_benchmark.py` (`evaluatio
 | Check | Command | Result |
 |---|---|---|
 | Backend lint | `.venv\Scripts\ruff.exe check services geospatial ml restoration evidence scripts tests` | Passed (`All checks passed!`) |
-| Backend unit & API/security integration tests | `.venv\Scripts\pytest.exe -v` | **34 passed** in 6.67s (3 non-fatal warnings: Starlette `httpx`, `HTTP_422_UNPROCESSABLE_ENTITY` deprecation, intentional duplicate-ZIP test warning; **0 Shapely warnings** anywhere) |
-| Synthetic ML benchmark CLI | `.venv\Scripts\python.exe ml/evaluate/run_benchmark.py` | Passed (wrote `ml/evaluate/latest_synthetic_verification.json`, `real_world_accuracy_evaluated: false`) |
+| Backend unit & API/security/restoration integration tests | `.venv\Scripts\pytest.exe -v` | **42 passed** in 11.92s (3 non-fatal warnings: Starlette `httpx`, `HTTP_422_UNPROCESSABLE_ENTITY` deprecation, intentional duplicate-ZIP test warning; **0 Shapely warnings** anywhere) |
+| Synthetic ML benchmark CLI | `.venv\Scripts\python.exe ml/evaluate/run_benchmark.py` | Passed previously (`real_world_accuracy_evaluated: false`; unchanged in `v0.5.0`) |
 | Live STAC discovery (`--dry-run`) | `.venv\Scripts\python.exe scripts/fetch_singrauli_demo.py --dry-run` | Blocked by sandbox network policy (`earth-search.aws.element84.com`); mocked STAC tests pass |
-| OpenAPI contract freshness | `scripts/export_openapi.py` + `git diff --exit-code docs/openapi.json` | Passed (**34 paths / 39 HTTP operations**, zero drift) |
+| OpenAPI contract freshness | `scripts/export_openapi.py` | Passed (**35 paths / 40 HTTP operations**) |
 | Python lockfile check | `uv lock --check` | Passed (90 packages resolved) |
 | Frontend typecheck / test / build | `npm.cmd --prefix apps/web run typecheck && npm.cmd --prefix apps/web test && npm.cmd --prefix apps/web run build` | Passed (`typecheck` exit 0, Vitest **1/1 passed** in 2.48s, `vite build` **1.03s**; no `apps/web/` edits in `v0.2.0`–`v0.4.0`; prod `npm audit --omit=dev`: **0 vulnerabilities**, `5` dev-only advisories) |
 | Docker Compose / PostGIS migration | N/A | **Not executed** (Docker/PostgreSQL not installed locally) |

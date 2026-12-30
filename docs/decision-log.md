@@ -21,3 +21,8 @@
 
 ## ADR-005: Defer Open-Source License Choice to Team (2026-12-30)
 - **Decision:** Place a pending-team-decision notice in `LICENSE` rather than unilaterally choosing MIT/Apache or mislicensing external datasets.
+
+## ADR-006: Deterministic-First Restoration Engine with Optional Validated RAG (2026-12-30)
+- **Decision:** Keep offline `rules-v1.1` + BM25 (`BM25KnowledgeIndex`) as the default recommendation engine and ship `restoration/retrieval/rag.py` behind an injectable `LLMExplanationProvider` (`DisabledLLMProvider` default; zero network/API keys).
+- **Rationale:** Satisfies Master Brief §9.3–§9.4 while guaranteeing hard eligibility gates run prior to any LLM call, strict citation/evidence/unsafe-claim validation blocks hallucinations and gate overrides, and malformed/unsafe outputs fall back deterministically.
+- **Safety trade-off:** `access_safety_gate` is always disclosed in `gate_trace` and `missing_evidence`; `strict_access_gate=True` additionally blocks draft assessment options when land access permission is absent, while plan tasks derived from `needs_verification` items always start with `status="blocked"`.

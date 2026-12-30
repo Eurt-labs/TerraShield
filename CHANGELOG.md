@@ -3,6 +3,44 @@
 All notable changes to TerraShield 2.0 are recorded in this file and tracked via git history at
 https://github.com/Eurt-labs/TerraShield.git.
 
+## [0.5.0-restoration] — 2026-12-30
+
+### Added
+- **Enhanced impact screening (`restoration/impact/features.py`):** Consumes `metrics_snapshot.receptor_overlays`
+  (hydrology watercourses, protected/sensitive overlays), temporal `persistence`, multi-index spectral deltas
+  (`NBR`, `BSI`, `NDMI`), and `field_observations` (pending vs verified status). Added `summarize_missing_checks()`
+  (`"What must be checked next"`) and `summarize_impact_counts()`.
+- **Rules `rules-v1.1` & knowledge validation (`restoration/knowledge/rules/rules.yaml`, `service.py`):**
+  Added `R-FOR-003` (adjacent intact habitat protection & invasive screening), `R-REC-001` (recurrent disturbance
+  review), and `R-PRV-001` (prior-disturbance recovery verification), plus `jurisdiction_scope`,
+  `requires_access_safety`, `validate_knowledge_base()`, and `evaluate_source_applicability()` (staleness > 365d
+  & sectoral applicability checks).
+- **Hardened prompt-injection guard & optional grounded RAG (`restoration/retrieval/guard.py`, `bm25.py`, `rag.py`):**
+  Strips zero-width/control chars, detects override/exfiltration/role-spoofing phrases, wraps untrusted text
+  in `<untrusted_data>` delimiters, adds `BM25KnowledgeIndex` (`min_score` threshold filtering), and adds
+  `LLMExplanationProvider` / `DisabledLLMProvider` (default) / `CallableLLMProvider` with strict JSON,
+  source/evidence allowlist, gate-override, and unsafe-claim validation plus deterministic fallback.
+- **Expanded MCDA ranking (`restoration/ranking/mcda.py`):** Added competition tie ranking (`rank_position`,
+  `is_tied`), `criteria_provenance`, and `compare_weight_scenarios()` what-if sensitivity analysis detecting
+  rank reversals without overriding hard gates.
+- **Safer draft planning & monitoring (`restoration/planning/builder.py`, `restoration/monitoring/checks.py`):**
+  Blocked tasks start `status="blocked"`, `rejected_alternatives` recorded, coverage + optional BSI baseline
+  indicators included, `build_plan_revision()` added; monitoring upgraded from 18-char prefix slicing to
+  semantic token matching + same-season day-of-year gap checks (`<= 45d`), target evaluation (`target_not_set`
+  when null), 30-day duplicate recurrence suppression, and `evaluate_plan_monitoring_summary()`.
+- **API & contract updates (`35 paths / 40 HTTP operations`, FastAPI `0.5.0`):** Added
+  `POST /api/v1/cases/{case_id}/recommendations/compare`, `impact_summary` + `what_to_check_next` on
+  `/cases/{case_id}/context`, `monitoring_summary` on `/plans/{plan_id}/monitoring`, auto-computed
+  `ndvi_delta_vs_baseline_used` + duplicate suppression on monitoring observation intake, `rag_optional`
+  schema support, `409` guards against adding rejected/ineligible recs to plans or approving recs on
+  dismissed cases, and `recommendation_status='not_eligible'` update on case dismissal.
+- **Tests:** Added `tests/test_environmental_intelligence.py` (**42 passed, 3 warnings in 11.92s**).
+
+### Fixed
+- Removed misleading `ranking_key: monitoring_without_action` from `R-MIN-002` in `rules.yaml`.
+- Prevented `needs_verification` tasks from starting as `draft` (so approving a plan never clears missing
+  prerequisites silently).
+
 ## [0.4.0-backend-security] — 2026-12-30
 
 ### Added

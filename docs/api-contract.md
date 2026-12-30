@@ -18,16 +18,16 @@ uv run python scripts/export_openapi.py
 - **Geometry:** EPSG:4326 GeoJSON (`[longitude, latitude]`); projected CRS always disclosed in
   `measurement_crs`.
 
-## Implemented Paths (34 paths / 39 HTTP operations)
+## Implemented Paths (35 paths / 40 HTTP operations)
 
 | Group | Endpoints |
 |---|---|
 | System / Auth | `GET /health`, `GET /ready`, `GET /api/v1/config/public`, `POST /api/v1/auth/demo-token` |
 | Sources & Demo | `GET /api/v1/sources`, `GET /api/v1/demo/sites` |
 | Scenes & Jobs | `POST /api/v1/scenes/search`, `POST /api/v1/analyses` (202, optional `Idempotency-Key`), `GET /api/v1/analyses`, `GET /api/v1/analyses/{job_id}`, `POST /api/v1/analyses/{job_id}/cancel`, `GET /api/v1/analyses/{job_id}/results` |
-| Cases & Reviews | `GET /api/v1/cases`, `GET /api/v1/cases/{case_id}`, `GET /api/v1/cases/{case_id}/context` (includes `receptor_overlays` & `persistence`), `POST /api/v1/cases/{case_id}/review`, `GET /api/v1/cases/{case_id}/reviews`, `GET /api/v1/cases/{case_id}/observations`, `POST /api/v1/cases/{case_id}/observations` |
+| Cases & Reviews | `GET /api/v1/cases`, `GET /api/v1/cases/{case_id}`, `GET /api/v1/cases/{case_id}/context` (includes `receptor_overlays`, `persistence`, `impact_summary` & `what_to_check_next`), `POST /api/v1/cases/{case_id}/review`, `GET /api/v1/cases/{case_id}/reviews`, `GET /api/v1/cases/{case_id}/observations`, `POST /api/v1/cases/{case_id}/observations` |
 | Evidence & Audit | `GET /api/v1/cases/{case_id}/evidence`, `POST /api/v1/cases/{case_id}/exports`, `GET /api/v1/artifacts/{artifact_id}/download`, `POST /api/v1/evidence/{bundle_id}/verify`, `POST /api/v1/evidence/verify-upload`, `GET /api/v1/cases/{case_id}/audit` |
-| Recommendations | `GET /api/v1/cases/{case_id}/recommendations`, `POST /api/v1/cases/{case_id}/recommendations`, `POST /api/v1/recommendations/{recommendation_id}/review` |
+| Recommendations | `GET /api/v1/cases/{case_id}/recommendations`, `POST /api/v1/cases/{case_id}/recommendations` (`rules-v1.1`, 7 gates, optional `strict_access_gate` & `jurisdiction`), `POST /api/v1/cases/{case_id}/recommendations/compare` (read-only MCDA what-if), `POST /api/v1/recommendations/{recommendation_id}/review` |
 | Plans & Tasks | `GET /api/v1/cases/{case_id}/plans`, `POST /api/v1/cases/{case_id}/plans`, `GET /api/v1/plans`, `GET /api/v1/plans/{plan_id}`, `PATCH /api/v1/plans/{plan_id}`, `POST /api/v1/plans/{plan_id}/review`, `POST /api/v1/plans/{plan_id}/tasks`, `PATCH /api/v1/tasks/{task_id}` |
 | Monitoring | `GET /api/v1/plans/{plan_id}/monitoring`, `POST /api/v1/plans/{plan_id}/monitoring/observations`, `POST /api/v1/plans/{plan_id}/monitoring/review` |
 
@@ -54,3 +54,12 @@ FastAPI output). `GET /api/v1/config/public` continues to report `is_trained_mod
 Added `POST /api/v1/analyses/{job_id}/cancel`, `POST /api/v1/evidence/verify-upload`, optional
 `Idempotency-Key` header on `POST /api/v1/analyses`, and `receptor_overlays` + `persistence`
 fields in `GET /api/v1/cases/{case_id}/context`. `docs/openapi.json` updated (34 paths / 39 ops).
+
+### Environmental Intelligence v0.5.0 Update
+Added `POST /api/v1/cases/{case_id}/recommendations/compare` (read-only MCDA what-if comparison),
+`impact_summary` + `what_to_check_next` in `GET /api/v1/cases/{case_id}/context`,
+`monitoring_summary` in `GET /api/v1/plans/{plan_id}/monitoring`, auto-computed `ndvi_delta_vs_baseline_used`
+and `duplicate_alert_suppressed` in `POST /api/v1/plans/{plan_id}/monitoring/observations`,
+`rag_optional` enum support (`LLM_PROVIDER=disabled` by default), `rank_position` / `is_tied` /
+`criteria_provenance` on `RankingBreakdown`, and `409` rejection when adding rejected/ineligible
+recommendations to a plan. `docs/openapi.json` updated (**35 paths / 40 HTTP operations**).

@@ -8,7 +8,7 @@
 ## Prerequisites & Launch (Zero Credentials Required)
 ```bash
 # Terminal 1 — FastAPI backend (http://localhost:8000, OpenAPI at /docs)
-uv run uvicorn app.main:app --app-dir services/api --port 8000
+uv run python -m uvicorn app.main:app --app-dir services/api --port 8000
 
 # Terminal 2 — React + Vite map-first UI (http://localhost:5173)
 cd apps/web

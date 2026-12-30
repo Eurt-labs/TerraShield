@@ -17,7 +17,7 @@ uv sync --extra dev --extra signing
 uv run python scripts/seed_demo.py
 
 # 4. Run FastAPI backend (http://localhost:8000, Swagger UI at /docs)
-uv run uvicorn app.main:app --app-dir services/api --port 8000
+uv run python -m uvicorn app.main:app --app-dir services/api --port 8000
 
 # 5. In a second terminal, install & start frontend (http://localhost:5173)
 cd apps/web
@@ -71,7 +71,8 @@ and `services/api/migrations/002_postgis_target.sql` have **not** been executed 
 | Symptom | Likely Cause | Fix |
 |---|---|---|
 | `npm.ps1` `SecurityError` on Windows PowerShell | Execution policy disables `.ps1` wrappers | Run `npm.cmd` and `npx.cmd` instead |
-| `API unavailable` banner in UI | FastAPI not running on port `8000` | Start `uv run uvicorn app.main:app --app-dir services/api --port 8000` |
+| `API unavailable` banner in UI | FastAPI not running on port `8000` | From the repository root, run `uv run python -m uvicorn app.main:app --app-dir services/api --port 8000` |
+| `ModuleNotFoundError: No module named 'evidence'` at API startup | The Python import path omits the repository root | Run Uvicorn through `uv run python -m uvicorn` from the repository root as shown above |
 | `NO_SCENES_FOUND` | Custom dates/AOI do not match cached demo windows | Select one of the 3 cached demo sites or expand date window |
 | `INSUFFICIENT_COVERAGE` | Valid both-epochs pixels `< 50%` (e.g., heavy clouds) | Expected truthful outcome; pick clearer matched-season windows |
 | `403 FORBIDDEN` | `demo_viewer` or `analyst` attempted restricted action | Switch demo role selector (`ecology_specialist` / `admin` for approvals) |

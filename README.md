@@ -47,7 +47,7 @@ uv sync --extra dev --extra signing
 uv run python scripts/seed_demo.py
 
 # 4. Run FastAPI backend (http://localhost:8000, OpenAPI docs at /docs)
-uv run uvicorn app.main:app --app-dir services/api --reload --port 8000
+uv run python -m uvicorn app.main:app --app-dir services/api --port 8000
 
 # 5. In a second terminal, install & start React + Vite frontend (http://localhost:5173)
 cd apps/web

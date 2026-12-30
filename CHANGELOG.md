@@ -7,6 +7,8 @@ https://github.com/Eurt-labs/TerraShield.git.
 
 ### Fixed
 
+- Document the Python-module launch command for Uvicorn so the API can import top-level packages
+  from the repository root on Windows.
 - Require task edit permission for every recovery task update, including metadata edits.
 - Cancel queued analysis jobs without blocking the runner and keep cancelled status when
   workers report progress late.

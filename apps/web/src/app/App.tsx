@@ -5,10 +5,18 @@ import type {
   CaseSummary,
   DemoSiteInfo,
   PublicConfig,
-  RecoveryPlanSummary,
+  ReadinessInfo,
+  RecommendationSet,
+  RecoveryPlan,
   SourceRegistryRecord,
   UserRole,
 } from "../api/types";
+import { OriginBadge, StatusPill } from "../components/StatusPrimitives";
+import { AnalysesPanel } from "../features/analyses/AnalysesPanel";
+import { CasesWorkspace } from "../features/cases/CasesWorkspace";
+import { TerraMap } from "../features/map/TerraMap";
+import { RecoveryWorkspace } from "../features/recovery/RecoveryWorkspace";
+import { SourcesView } from "../features/sources/SourcesView";
 
 type NavSection = "overview" | "investigate" | "cases" | "recovery" | "sources";
 
@@ -24,15 +32,29 @@ export function App() {
   const [section, setSection] = useState<NavSection>("overview");
   const [role, setRole] = useState<UserRole>("analyst");
   const [config, setConfig] = useState<PublicConfig | null>(null);
+  const [ready, setReady] = useState<ReadinessInfo | null>(null);
   const [sites, setSites] = useState<DemoSiteInfo[]>([]);
   const [sources, setSources] = useState<SourceRegistryRecord[]>([]);
   const [cases, setCases] = useState<CaseSummary[]>([]);
   const [jobs, setJobs] = useState<AnalysisJobResponse[]>([]);
-  const [plans, setPlans] = useState<RecoveryPlanSummary[]>([]);
+  const [plans, setPlans] = useState<RecoveryPlan[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  const [jobMessage, setJobMessage] = useState<string | null>(null);
-  const [submitting, setSubmitting] = useState(false);
+  const [notice, setNotice] = useState<string | null>(null);
+
+  const [selectedCaseId, setSelectedCaseId] = useState<string | null>(null);
+  const [overviewSiteId, setOverviewSiteId] = useState<string>("");
+  const [prefillCaseId, setPrefillCaseId] = useState<string | null>(null);
+  const [prefillRecSet, setPrefillRecSet] = useState<RecommendationSet | null>(null);
+
+  const notify = useCallback((msg: string) => {
+    setError(null);
+    setNotice(msg);
+  }, []);
+
+  const reportError = useCallback((msg: string) => {
+    setError(msg);
+  }, []);
 
   const loadDashboard = useCallback(async (activeRole: UserRole) => {
     setLoading(true);
@@ -43,15 +65,21 @@ export function App() {
         terrashieldApi.listDemoSites(),
         terrashieldApi.listSources(),
         terrashieldApi.listCases(activeRole),
-        terrashieldApi.listAnalyses(activeRole),
+        terrashieldApi.listAnalyses(activeRole, 20),
         terrashieldApi.listPlans(activeRole),
       ]);
       setConfig(cfg);
       setSites(siteList);
+      setOverviewSiteId((prev) => prev || siteList[0]?.site_id || "");
       setSources(sourceList);
       setCases(casePage.items);
       setJobs(jobList);
       setPlans(planList);
+      try {
+        setReady(await terrashieldApi.getReady());
+      } catch {
+        setReady(null);
+      }
     } catch (err) {
       setError(
         err instanceof Error
@@ -63,6 +91,18 @@ export function App() {
     }
   }, []);
 
+  const refreshCases = useCallback(
+    async (filters?: { state?: string; type?: string; origin?: string; search?: string }) => {
+      try {
+        const page = await terrashieldApi.listCases(role, filters);
+        setCases(page.items);
+      } catch (err) {
+        reportError(err instanceof Error ? err.message : "Failed to filter cases.");
+      }
+    },
+    [role, reportError],
+  );
+
   useEffect(() => {
     void loadDashboard(role);
   }, [loadDashboard, role]);
@@ -72,20 +112,18 @@ export function App() {
     document.title = `${active?.title ?? "Workspace"} | TerraShield — Environmental Investigation & Recovery`;
   }, [section]);
 
-  async function handleRunDemoSite(site: DemoSiteInfo) {
-    setSubmitting(true);
-    setJobMessage(null);
-    setError(null);
-    try {
-      const job = await terrashieldApi.runDemoAnalysis(site, role);
-      setJobMessage(`Queued job ${job.job_id} (${job.status}) for "${site.label}".`);
-      setTimeout(() => void loadDashboard(role), 800);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "Failed to queue demo analysis.");
-    } finally {
-      setSubmitting(false);
-    }
+  function openCase(caseId: string) {
+    setSelectedCaseId(caseId);
+    setSection("cases");
   }
+
+  function openRecoveryBuilder(caseId: string, recSet: RecommendationSet) {
+    setPrefillCaseId(caseId);
+    setPrefillRecSet(recSet);
+    setSection("recovery");
+  }
+
+  const overviewSite = sites.find((s) => s.site_id === overviewSiteId) ?? sites[0] ?? null;
 
   return (
     <>
@@ -159,13 +197,19 @@ export function App() {
 
       <main id="main-content" className="main-container" tabIndex={-1}>
         {error && (
-          <div className="alert-box alert-box--error" role="alert" style={{ marginBlockEnd: "1rem" }}>
-            {error}
+          <div className="alert-box alert-box--error map-toolbar" role="alert" style={{ marginBlockEnd: "1rem" }}>
+            <span>{error}</span>
+            <button type="button" className="btn btn--secondary btn--sm" onClick={() => setError(null)}>
+              Dismiss
+            </button>
           </div>
         )}
-        {jobMessage && (
-          <div className="card" role="status" aria-live="polite" style={{ marginBlockEnd: "1rem" }}>
-            {jobMessage}
+        {notice && (
+          <div className="alert-box alert-box--ok map-toolbar" role="status" aria-live="polite" style={{ marginBlockEnd: "1rem" }}>
+            <span>{notice}</span>
+            <button type="button" className="btn btn--secondary btn--sm" onClick={() => setNotice(null)}>
+              Dismiss
+            </button>
           </div>
         )}
 
@@ -174,8 +218,8 @@ export function App() {
             <div>
               <h1 className="page-title">TerraShield Investigation &amp; Recovery Workspace</h1>
               <p className="page-subtitle">
-                Detect Change. Verify Evidence. Guide Recovery. Foundation shell wired to FastAPI
-                OpenAPI contracts.
+                Detect Change. Verify Evidence. Guide Recovery. Map-first workspace connected to the
+                FastAPI backend (<span className="mono">35 paths / 40 ops</span>).
               </p>
             </div>
 
@@ -202,224 +246,158 @@ export function App() {
               </div>
             </div>
 
-            <div className="card stack">
-              <h2 className="section-heading">Active Engine Status</h2>
-              <p>
-                Pipeline:{" "}
-                <span className="mono">
-                  {config?.ml_status.active_model ?? "spectral-baseline-screen (baseline-v1)"}
-                </span>{" "}
-                —{" "}
-                <span className="status-pill status-pill--synthetic">
-                  Not a trained neural model
-                </span>
-              </p>
-              <p>
-                Recommendations:{" "}
-                <span className="mono">{config?.recommendation_mode ?? "rules"}</span> (LLM:{" "}
-                {config?.llm_enabled ? "enabled" : "disabled by default"}).
-              </p>
-              <div className="inline-actions">
-                <button
-                  type="button"
-                  className="btn"
-                  onClick={() => setSection("investigate")}
-                >
-                  Open demo analysis
-                </button>
-                <button
-                  type="button"
-                  className="btn btn--secondary"
-                  onClick={() => void loadDashboard(role)}
-                >
-                  Refresh backend state
-                </button>
+            <div className="workspace-grid">
+              <TerraMap
+                title={overviewSite ? overviewSite.label : "Cached AOI Preview"}
+                origin={overviewSite?.data_origin ?? "synthetic_demo"}
+                boundaryStatus={overviewSite ? "synthetic_demo" : "unavailable"}
+                boundarySynthetic={Boolean(overviewSite)}
+                aoiGeoJson={overviewSite?.aoi_geojson ?? null}
+                role={role}
+                showControls={false}
+                dateCaption={
+                  overviewSite
+                    ? `${overviewSite.recommended_before.start}..${overviewSite.recommended_before.end} vs ${overviewSite.recommended_after.start}..${overviewSite.recommended_after.end}`
+                    : undefined
+                }
+              />
+
+              <div className="stack">
+                <div className="card stack">
+                  <h2 className="section-heading" style={{ margin: 0 }}>
+                    Active Engine Disclosures
+                  </h2>
+                  <div className="badge-row">
+                    <StatusPill tone="synthetic" symbol="◆">
+                      Not a trained neural model
+                    </StatusPill>
+                    <StatusPill tone="neutral">Uncalibrated</StatusPill>
+                    <StatusPill tone="info">
+                      LLM: {config?.llm_enabled ? "enabled" : "disabled"}
+                    </StatusPill>
+                  </div>
+                  <p style={{ margin: 0, fontSize: "0.88rem" }}>
+                    Detector:{" "}
+                    <span className="mono">
+                      {config?.ml_status.active_model ?? "spectral-baseline-screen (baseline-v1)"}
+                    </span>
+                    <br />
+                    Recommendations:{" "}
+                    <span className="mono">{config?.recommendation_mode ?? "rules_plus_bm25"}</span>
+                  </p>
+                  {sites.length > 0 && (
+                    <div className="field">
+                      <label htmlFor="overview-site-select">Preview AOI fixture</label>
+                      <select
+                        id="overview-site-select"
+                        value={overviewSite?.site_id ?? ""}
+                        onChange={(e) => setOverviewSiteId(e.target.value)}
+                      >
+                        {sites.map((s) => (
+                          <option key={s.site_id} value={s.site_id}>
+                            {s.label} ({s.data_origin})
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                  )}
+                  <div className="inline-actions">
+                    <button type="button" className="btn" onClick={() => setSection("investigate")}>
+                      New Analysis
+                    </button>
+                    <button type="button" className="btn btn--secondary" onClick={() => setSection("cases")}>
+                      Open Case Queue
+                    </button>
+                    <button type="button" className="btn btn--secondary" onClick={() => void loadDashboard(role)}>
+                      Refresh
+                    </button>
+                  </div>
+                </div>
+
+                <div className="card stack">
+                  <h2 className="section-heading" style={{ margin: 0 }}>
+                    Recent Analysis Activity
+                  </h2>
+                  {jobs.length === 0 ? (
+                    <p className="empty-state" style={{ margin: 0 }}>
+                      No analysis jobs yet. Open <strong>Investigate</strong> to screen a synthetic
+                      demo site.
+                    </p>
+                  ) : (
+                    <ul className="timeline-list">
+                      {jobs.slice(0, 4).map((j) => (
+                        <li key={j.job_id} className="timeline-item">
+                          <div className="map-toolbar">
+                            <span className="mono">{j.job_id}</span>
+                            <OriginBadge origin={j.data_origin} />
+                          </div>
+                          <div className="field-hint">
+                            {j.status} · {j.stage}
+                            {j.case_ids.map((cid) => (
+                              <span key={cid}>
+                                {" "}
+                                ·{" "}
+                                <button type="button" className="btn-link" onClick={() => openCase(cid)}>
+                                  {cid}
+                                </button>
+                              </span>
+                            ))}
+                          </div>
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                </div>
               </div>
             </div>
           </section>
         )}
 
         {section === "investigate" && (
-          <section className="stack">
-            <div>
-              <h1 className="page-title">Investigate &amp; Demo Sites</h1>
-              <p className="page-subtitle">
-                Run bounded offline screening on preloaded local fixtures. MapLibre GL JS
-                swipe/layer workspace will be expanded inside <span className="mono">src/features/map</span>.
-              </p>
-            </div>
-            {sites.length === 0 ? (
-              <div className="empty-state">
-                No cached local demo sites loaded. Run{" "}
-                <span className="mono">python scripts/seed_demo.py</span> and refresh.
-              </div>
-            ) : (
-              sites.map((site) => (
-                <article key={site.site_id} className="card stack">
-                  <div className="inline-actions">
-                    <h2 className="section-heading" style={{ margin: 0 }}>
-                      {site.label}
-                    </h2>
-                    <span className="status-pill status-pill--synthetic">
-                      Origin: {site.data_origin}
-                    </span>
-                  </div>
-                  <p>{site.description}</p>
-                  <p className="mono">
-                    Before: {site.recommended_before.start} to {site.recommended_before.end} |
-                    After: {site.recommended_after.start} to {site.recommended_after.end}
-                  </p>
-                  <p>{site.boundary_note}</p>
-                  <div className="inline-actions">
-                    <button
-                      type="button"
-                      className="btn"
-                      disabled={submitting || role === "demo_viewer"}
-                      onClick={() => void handleRunDemoSite(site)}
-                    >
-                      {submitting ? "Queueing…" : "Run baseline screening"}
-                    </button>
-                    {role === "demo_viewer" && (
-                      <span className="kpi-hint">
-                        Switch demo role to Analyst or Admin to queue jobs.
-                      </span>
-                    )}
-                  </div>
-                </article>
-              ))
-            )}
-          </section>
+          <AnalysesPanel
+            sites={sites}
+            jobs={jobs}
+            config={config}
+            role={role}
+            onRefresh={() => loadDashboard(role)}
+            onOpenCase={openCase}
+            onNotify={notify}
+            onError={reportError}
+          />
         )}
 
         {section === "cases" && (
-          <section className="stack">
-            <div>
-              <h1 className="page-title">Case Queue</h1>
-              <p className="page-subtitle">
-                Traceable disturbance candidates — review state and legal boundary status remain
-                strictly separated.
-              </p>
-            </div>
-            <div className="card table-scroll">
-              {cases.length === 0 ? (
-                <p className="empty-state">
-                  No cases recorded yet. Queue a demo analysis from Investigate to generate a
-                  traceable candidate.
-                </p>
-              ) : (
-                <table>
-                  <caption>Persisted disturbance candidate cases</caption>
-                  <thead>
-                    <tr>
-                      <th scope="col">Case ID</th>
-                      <th scope="col">Site</th>
-                      <th scope="col">Origin</th>
-                      <th scope="col">Area (ha)</th>
-                      <th scope="col">Boundary</th>
-                      <th scope="col">Review State</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {cases.map((c) => (
-                      <tr key={c.case_id}>
-                        <td className="mono">{c.case_id}</td>
-                        <td>{c.site_label}</td>
-                        <td>
-                          <span className="status-pill status-pill--synthetic">{c.origin}</span>
-                        </td>
-                        <td>{c.changed_area_ha ?? "unknown"}</td>
-                        <td>{c.boundary.status}</td>
-                        <td>{c.review_state}</td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              )}
-            </div>
-          </section>
+          <CasesWorkspace
+            cases={cases}
+            selectedCaseId={selectedCaseId}
+            onSelectCase={setSelectedCaseId}
+            role={role}
+            onRefreshCases={refreshCases}
+            onOpenRecoveryPlanBuilder={openRecoveryBuilder}
+            onNotify={notify}
+            onError={reportError}
+          />
         )}
 
         {section === "recovery" && (
-          <section className="stack">
-            <div>
-              <h1 className="page-title">Recovery Plans &amp; Monitoring</h1>
-              <p className="page-subtitle">
-                Draft plans require authorized specialist verification and prerequisites before
-                execution.
-              </p>
-            </div>
-            <div className="card table-scroll">
-              {plans.length === 0 ? (
-                <p className="empty-state">
-                  No recovery plans created yet. Full plan builder UI belongs in{" "}
-                  <span className="mono">src/features/recovery</span>.
-                </p>
-              ) : (
-                <table>
-                  <caption>Recovery plans linked to reviewed cases</caption>
-                  <thead>
-                    <tr>
-                      <th scope="col">Plan ID</th>
-                      <th scope="col">Case</th>
-                      <th scope="col">Title</th>
-                      <th scope="col">Status</th>
-                      <th scope="col">Monitoring</th>
-                      <th scope="col">Tasks</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {plans.map((p) => (
-                      <tr key={p.plan_id}>
-                        <td className="mono">{p.plan_id}</td>
-                        <td className="mono">{p.case_id}</td>
-                        <td>{p.title}</td>
-                        <td>{p.status}</td>
-                        <td>{p.monitoring_status}</td>
-                        <td>{p.tasks.length}</td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              )}
-            </div>
-          </section>
+          <RecoveryWorkspace
+            cases={cases}
+            plans={plans}
+            prefillCaseId={prefillCaseId}
+            prefillRecSet={prefillRecSet}
+            onClearPrefill={() => {
+              setPrefillCaseId(null);
+              setPrefillRecSet(null);
+            }}
+            role={role}
+            onRefresh={() => loadDashboard(role)}
+            onNotify={notify}
+            onError={reportError}
+          />
         )}
 
         {section === "sources" && (
-          <section className="stack">
-            <div>
-              <h1 className="page-title">Sources &amp; System Limitations</h1>
-              <p className="page-subtitle">
-                Versioned dataset, regulatory, and ecological knowledge registry with license and
-                verification status.
-              </p>
-            </div>
-            <div className="card table-scroll">
-              <table>
-                <caption>Registered public sources and verification state</caption>
-                <thead>
-                  <tr>
-                    <th scope="col">Source ID</th>
-                    <th scope="col">Title</th>
-                    <th scope="col">Scope</th>
-                    <th scope="col">Status</th>
-                    <th scope="col">License</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {sources.map((s) => (
-                    <tr key={s.source_id}>
-                      <td className="mono">{s.source_id}</td>
-                      <td>{s.title}</td>
-                      <td>{s.scope}</td>
-                      <td>{s.verification_status}</td>
-                      <td>{s.license}</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          </section>
+          <SourcesView sources={sources} config={config} ready={ready} />
         )}
       </main>
 

@@ -7,11 +7,16 @@ https://github.com/Eurt-labs/TerraShield.git.
 
 ### Added
 
+- Repeatable browser acceptance test for Singrauli from analysis through monitoring recurrence
+  and case reopening, with an isolated database and labeled synthetic follow-up.
+
 - Linked the narrated Windows walkthrough from the README with a clickable video preview.
 - Singrauli offline Sentinel-2 L2A comparison, map date controls, reproducible clipping script,
   source metadata and an API regression test comparing the overview and case images.
 
 ### Fixed
+
+- Resolve Windows short-form absolute data and export paths before checking artifact access.
 
 - Honor Earth Search's applied BOA offset flag to avoid subtracting the same offset twice.
   Corrected clips use a distinct cache key.

@@ -67,3 +67,23 @@ npm run dev   # Windows PowerShell: npm.cmd run dev
 ```bash
 uv run pytest tests/test_e2e_acceptance_demo.py -v
 ```
+
+## Singrauli browser acceptance
+
+From the repository root, build the frontend and run the smoke test with an installed
+Microsoft Edge browser. `--with` adds Playwright to the command environment.
+
+```powershell
+npm.cmd --prefix apps/web run build
+uv run --with playwright==1.66.1 python scripts/smoke_singrauli_browser.py
+```
+
+The test starts its own server on a loopback port and uses a temporary database and export
+directory. It runs the cached Sentinel-2 analysis, loads both case images, records review
+decisions, verifies the evidence bundle, generates recommendations, and creates a draft plan.
+It then checks prerequisite enforcement and uses the local demo specialist role to rehearse
+plan approval and reopening after a labeled synthetic NDVI observation flags recurrence.
+
+The 30 December 2026 Edge run measured 271.92 ha of candidate change at 99.41% valid
+coverage, verified nine bundle files, and returned the case to `under_review`.
+The temporary records are discarded at the end of the test.

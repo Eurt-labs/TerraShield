@@ -78,7 +78,7 @@ class Settings(BaseSettings):
 
     def resolve_path(self, rel_or_abs: str) -> Path:
         p = Path(rel_or_abs)
-        return p if p.is_absolute() else (PROJECT_ROOT / p).resolve()
+        return (PROJECT_ROOT / p).resolve()
 
     @property
     def db_path(self) -> Path:

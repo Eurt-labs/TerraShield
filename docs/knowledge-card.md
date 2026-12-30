@@ -22,3 +22,13 @@
   - Draft tasks linked to `needs_verification` recommendations start as `status="blocked"`; `rejected_alternatives` recorded; `build_plan_revision()` supports superseding drafts without mutating history.
   - Semantic method compatibility tokens + same-season day-of-year gap check (`<= 45` days) + target status checks (null targets stay `target_not_set`) + 30-day duplicate recurrence suppression + overdue review summaries (`can_auto_close=False`).
 - **Specialist review status:** Rules and paraphrased citations are research-prototype drafts pending qualified ecology/regulatory expert review.
+
+## Record a specialist review
+
+For each rule under review, record the rule ID and version, source edition and section,
+reviewer's name and qualifications, review date, and applicable region and site conditions.
+Record the disposition (approved for a specified scope, changes requested, or rejected),
+the rationale, and any required access, field observations, or engineering checks. Retain a
+reference to the signed decision or review record and repeat review when the rule or source changes.
+The Singrauli software smoke test uses simulated plan approval and a labeled synthetic monitoring
+observation in an isolated database. Specialist review of the guidance remains pending.

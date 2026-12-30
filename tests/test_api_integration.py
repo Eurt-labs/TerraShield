@@ -1,0 +1,219 @@
+"""End-to-end offline API integration test covering the complete TerraShield 2.0 loop."""
+
+from __future__ import annotations
+
+import time
+from pathlib import Path
+
+import pytest
+from app.config import Settings, get_settings
+from app.main import create_app
+from fastapi.testclient import TestClient
+
+ROOT = Path(__file__).resolve().parents[1]
+
+
+@pytest.fixture()
+def api_client(tmp_path: Path):
+    db_file = tmp_path / "test_terrashield.db"
+    export_dir = tmp_path / "exports"
+    data_dir = ROOT / "data"
+    cfg = Settings(
+        app_env="testing",
+        app_mode="offline_demo",
+        database_url=f"sqlite:///{db_file.as_posix()}",
+        data_root=str(data_dir),
+        demo_manifest_path=str(data_dir / "demo" / "manifest.json"),
+        runtime_export_dir=str(export_dir),
+        demo_auth_enabled=True,
+    )
+    app = create_app(cfg)
+    app.dependency_overrides[get_settings] = lambda: cfg
+    with TestClient(app) as client:
+        yield client
+
+
+def test_full_offline_demo_lifecycle(api_client: TestClient):
+    # 1. Health, readiness, config, sources, demo sites
+    assert api_client.get("/health").status_code == 200
+    ready = api_client.get("/ready").json()
+    assert ready["status"] == "ready"
+    assert ready["demo_sites_count"] >= 1
+    assert ready["rules_loaded"] >= 6
+
+    pub = api_client.get("/api/v1/config/public").json()
+    assert pub["ml_status"]["is_trained_model"] is False
+    assert pub["llm_enabled"] is False
+
+    sources = api_client.get("/api/v1/sources").json()
+    assert any(s["source_id"] == "SER-2026" for s in sources)
+
+    sites = api_client.get("/api/v1/demo/sites").json()
+    toy = next(s for s in sites if s["site_id"] == "toy-grid-demo")
+    assert toy["data_origin"] == "synthetic_demo"
+
+    # 2. RBAC: demo_viewer cannot queue analysis jobs
+    denied = api_client.post(
+        "/api/v1/analyses",
+        headers={"X-Demo-Role": "demo_viewer"},
+        json={
+            "aoi": toy["aoi_geojson"],
+            "before": toy["recommended_before"],
+            "after": toy["recommended_after"],
+            "provider": "local_demo",
+            "analysis_types": ["mine_candidate"],
+        },
+    )
+    assert denied.status_code == 403
+    assert denied.json()["code"] == "FORBIDDEN"
+
+    # 3. Queue bounded analysis job as analyst and wait for completion
+    created = api_client.post(
+        "/api/v1/analyses",
+        headers={"X-Demo-Role": "analyst"},
+        json={
+            "aoi": toy["aoi_geojson"],
+            "before": toy["recommended_before"],
+            "after": toy["recommended_after"],
+            "provider": "local_demo",
+            "analysis_types": ["mine_candidate"],
+            "site_label": "Synthetic Toy 4-Cell Grid",
+        },
+    )
+    assert created.status_code == 202
+    job_id = created.json()["job_id"]
+
+    job = None
+    for _ in range(50):
+        resp = api_client.get(f"/api/v1/analyses/{job_id}", headers={"X-Demo-Role": "analyst"})
+        job = resp.json()
+        if job["status"] in {"succeeded", "failed"}:
+            break
+        time.sleep(0.05)
+    assert job is not None and job["status"] == "succeeded", job
+    assert len(job["case_ids"]) == 1
+    case_id = job["case_ids"][0]
+
+    # 4. Verify exact 0.16 ha area & synthetic boundary transparency
+    case = api_client.get(f"/api/v1/cases/{case_id}", headers={"X-Demo-Role": "analyst"}).json()
+    assert case["origin"] == "synthetic_demo"
+    assert case["changed_area_ha"] == pytest.approx(0.16)
+    assert case["boundary"]["status"] == "synthetic_demo"
+    assert case["boundary"]["synthetic"] is True
+    assert case["confidence"]["calibrated"] is False
+
+    # 5. Case review transitions + optimistic concurrency 409 conflict
+    r1 = api_client.post(
+        f"/api/v1/cases/{case_id}/review",
+        headers={"X-Demo-Role": "analyst"},
+        json={
+            "expected_revision": 1,
+            "target_state": "under_review",
+            "reason": "Inspecting synthetic dry-season pair",
+        },
+    )
+    assert r1.status_code == 200
+    stale = api_client.post(
+        f"/api/v1/cases/{case_id}/review",
+        headers={"X-Demo-Role": "analyst"},
+        json={
+            "expected_revision": 1,
+            "target_state": "reviewed_disturbance",
+            "reason": "Stale revision attempt",
+        },
+    )
+    assert stale.status_code == 409
+
+    r2 = api_client.post(
+        f"/api/v1/cases/{case_id}/review",
+        headers={"X-Demo-Role": "ecology_specialist"},
+        json={
+            "expected_revision": 2,
+            "target_state": "reviewed_disturbance",
+            "reason": "Accepted physical pixel change for workflow test",
+        },
+    )
+    assert r2.status_code == 200
+
+    # 6. Export evidence bundle and verify byte integrity
+    exp = api_client.post(f"/api/v1/cases/{case_id}/exports", headers={"X-Demo-Role": "analyst"})
+    assert exp.status_code == 201
+    bundle_id = exp.json()["bundle_id"]
+    ver = api_client.post(
+        f"/api/v1/evidence/{bundle_id}/verify",
+        headers={"X-Demo-Role": "analyst"},
+    )
+    assert ver.status_code == 200
+    assert ver.json()["verified"] is True
+
+    # 7. Generate recommendations -> draft plan -> approval gate check -> approve
+    recs = api_client.post(
+        f"/api/v1/cases/{case_id}/recommendations",
+        headers={"X-Demo-Role": "analyst"},
+        json={"include_hypothetical_scores": True},
+    )
+    assert recs.status_code == 201
+    assert recs.json()["recommendations"]
+
+    plan_resp = api_client.post(
+        f"/api/v1/cases/{case_id}/plans",
+        headers={"X-Demo-Role": "analyst"},
+        json={
+            "title": "Draft Recovery Plan (Synthetic)",
+            "objectives": "Verify site condition and establish baseline monitoring.",
+        },
+    )
+    assert plan_resp.status_code == 201
+    plan = plan_resp.json()
+    plan_id = plan["plan_id"]
+    ind_id = plan["indicators"][0]["indicator_id"]
+
+    # Blocked without prerequisites_verified
+    blocked_approve = api_client.post(
+        f"/api/v1/plans/{plan_id}/review",
+        headers={"X-Demo-Role": "ecology_specialist"},
+        json={"expected_revision": 1, "decision": "approve", "reason": "Try bypass", "prerequisites_verified": False},
+    )
+    assert blocked_approve.status_code == 409
+
+    # Analyst cannot approve plans
+    forbid_approve = api_client.post(
+        f"/api/v1/plans/{plan_id}/review",
+        headers={"X-Demo-Role": "analyst"},
+        json={"expected_revision": 1, "decision": "approve", "reason": "Unauthorized", "prerequisites_verified": True},
+    )
+    assert forbid_approve.status_code == 403
+
+    # Specialist approves with verified prerequisites
+    ok_approve = api_client.post(
+        f"/api/v1/plans/{plan_id}/review",
+        headers={"X-Demo-Role": "ecology_specialist"},
+        json={"expected_revision": 1, "decision": "approve", "reason": "Approved for workflow test", "prerequisites_verified": True},
+    )
+    assert ok_approve.status_code == 200
+    assert ok_approve.json()["status"] == "approved"
+
+    # 8. Monitoring observation triggers recurrence flag and routes for review
+    mobs = api_client.post(
+        f"/api/v1/plans/{plan_id}/monitoring/observations",
+        headers={"X-Demo-Role": "analyst"},
+        json={
+            "indicator_id": ind_id,
+            "observed_at": "2027-11-15T05:10:00Z",
+            "value": -0.22,
+            "unit": "ndvi_unitless",
+            "method": "Sentinel-2 L2A matched-season median composite",
+            "valid_coverage_fraction": 0.90,
+            "data_origin": "synthetic_demo",
+            "ndvi_delta_vs_baseline": -0.15,
+            "notes": "Synthetic recurrence fixture",
+        },
+    )
+    assert mobs.status_code == 201
+    assert mobs.json()["recurrence_flagged"] is True
+
+    # 9. Audit trail hash chain integrity check
+    audit = api_client.get(f"/api/v1/cases/{case_id}/audit", headers={"X-Demo-Role": "admin"})
+    assert audit.status_code == 200
+    assert audit.json()["global_chain_valid"] is True
+    assert len(audit.json()["events"]) >= 5

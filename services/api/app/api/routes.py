@@ -416,13 +416,6 @@ def create_analysis(
 
     repo = _repo(request)
     clean_idem = sanitize_free_text(idempotency_key, max_len=128) if idempotency_key else None
-    if clean_idem:
-        existing_id = repo.get_idempotent_job_id(clean_idem, actor.actor_id)
-        if existing_id:
-            existing_job = repo.get_job(existing_id)
-            if existing_job:
-                return _format_job_response(existing_job)
-
     job_id = f"job-{uuid.uuid4().hex[:10]}"
     req_dict = payload.model_dump(mode="json")
     if req_dict.get("site_label"):
@@ -439,23 +432,35 @@ def create_analysis(
         },
         actor_id=actor.actor_id,
         actor_role=actor.role.value,
+        idempotency_key=clean_idem,
     )
-    if clean_idem:
-        repo.record_idempotency_key(clean_idem, actor.actor_id, job_id)
+    if job["job_id"] != job_id:
+        return _format_job_response(job)
 
-    _runner(request).submit(
-        job_id,
-        run_analysis_job,
-        {
-            "job_id": job_id,
-            "req_dict": req_dict,
-            "settings": settings,
-            "repo": repo,
-            "local_provider": _local_provider(request),
-            "actor_id": actor.actor_id,
-            "actor_role": actor.role.value,
-        },
-    )
+    try:
+        _runner(request).submit(
+            job_id,
+            run_analysis_job,
+            {
+                "job_id": job_id,
+                "req_dict": req_dict,
+                "settings": settings,
+                "repo": repo,
+                "local_provider": _local_provider(request),
+                "actor_id": actor.actor_id,
+                "actor_role": actor.role.value,
+            },
+        )
+    except RuntimeError:
+        repo.update_job(
+            job_id,
+            status="failed",
+            stage="queue_unavailable",
+            error_code="QUEUE_UNAVAILABLE",
+            error_message="The analysis worker is unavailable. Start a new analysis when it is ready.",
+            completed=True,
+        )
+        job = repo.get_job(job_id) or job
     return _format_job_response(job)
 
 
@@ -492,13 +497,13 @@ def cancel_analysis(
 ) -> AnalysisJobResponse:
     _tag_actor(request, actor)
     require_permission(actor, "create_analysis")
-    _runner(request).request_cancel(job_id)
     try:
         updated = _repo(request).cancel_job(job_id, actor.actor_id, actor.role.value)
     except KeyError as exc:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Analysis job not found.") from exc
     except ValueError as exc:
         raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(exc)) from exc
+    _runner(request).request_cancel(job_id)
     return _format_job_response(updated)
 
 
@@ -1238,6 +1243,7 @@ def patch_task(
     actor: ActorContext = Depends(get_current_actor),
 ) -> dict[str, Any]:
     _tag_actor(request, actor)
+    require_permission(actor, "edit_task")
     repo = _repo(request)
     task = repo.get_task(task_id)
     if not task:

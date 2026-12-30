@@ -34,3 +34,15 @@
 ## ADR-008: Final QA Security, Water-Mask Parity & Chunk-Splitting Fixes (2026-12-30)
 - **Decision:** Enforce `after_mndwi_max: 0.10` in `screen_forest_disturbance()` (matching `screen_mine_candidate()`), serialize structured HTTP logs with `json.dumps()` plus `sanitize_request_id()`, enforce streamed uncompressed byte limits in `verify_evidence_bundle()`, catch malformed `manifest.sig.json` cleanly, align `health().version` / `public_config().recommendation_mode` with live app state, remove all deprecated `HTTP_422_UNPROCESSABLE_ENTITY` constants, and split `react-vendor` / `charts-vendor` chunks in Vite.
 - **Rationale:** Eliminated a genuine seasonal-water false positive (`0.36 ha`) caught by the 10-step E2E acceptance test, hardened JSON logging and ZIP verification against crafted inputs, eliminated every application Starlette warning, and reduced the entry JS bundle from `744.96 kB` to `111.76 kB`.
+
+## ADR-009 — Analysis job creation and cancellation
+
+SQLite reserves the write transaction before looking up a keyed analysis request. The same
+transaction stores the new job, its idempotency mapping, and its creation audit event. Newly
+stored keys are scoped by actor using a reserved separator stripped from client keys. Existing
+mappings are still accepted for their original actors. Only the request that creates the job
+submits it to the worker pool.
+
+The cancellation endpoint commits the terminal state before signalling the worker. The runner
+registers callbacks and cancels futures outside its lock because both operations can invoke the
+callback synchronously. Worker updates preserve the persisted cancelled state.

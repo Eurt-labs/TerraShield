@@ -32,17 +32,18 @@ class BoundedJobRunner:
         run_kwargs = dict(kwargs)
         run_kwargs.setdefault("cancel_event", cancel_ev)
         with self._lock:
-            self._cancel_events[job_id] = cancel_ev
             fut = self._executor.submit(fn, **run_kwargs)
             self._futures[job_id] = fut
+            self._cancel_events[job_id] = cancel_ev
 
-            def _cleanup(_: Future[Any]) -> None:
-                with self._lock:
-                    self._futures.pop(job_id, None)
-                    self._cancel_events.pop(job_id, None)
+        def _cleanup(_: Future[Any]) -> None:
+            with self._lock:
+                self._futures.pop(job_id, None)
+                self._cancel_events.pop(job_id, None)
 
-            fut.add_done_callback(_cleanup)
-            return fut
+        # A completed future invokes the callback immediately in this thread.
+        fut.add_done_callback(_cleanup)
+        return fut
 
     def request_cancel(self, job_id: str) -> bool:
         """Signal cooperative cancellation for a queued/running job; returns True if active."""
@@ -52,9 +53,9 @@ class BoundedJobRunner:
             if ev is None:
                 return False
             ev.set()
-            if fut is not None:
-                fut.cancel()  # cancels immediately if still queued in executor
-            return True
+        if fut is not None:
+            fut.cancel()  # Cancellation can invoke the cleanup callback immediately.
+        return True
 
     def active_count(self) -> int:
         with self._lock:

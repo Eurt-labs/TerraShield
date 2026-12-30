@@ -373,10 +373,12 @@ class TerraShieldRepository:
                 conn.close()
 
     @contextmanager
-    def _tx(self) -> Iterator[sqlite3.Connection]:
+    def _tx(self, *, immediate: bool = False) -> Iterator[sqlite3.Connection]:
         with self._lock:
             conn = self._connect()
             try:
+                if immediate:
+                    conn.execute("BEGIN IMMEDIATE")
                 yield conn
                 conn.commit()
             except Exception:
@@ -457,25 +459,7 @@ class TerraShieldRepository:
             ).fetchall()
             return [dict(r) for r in rows]
 
-    # --- Idempotency Keys, AOIs, Scenes & Source Registry ---
-    def get_idempotent_job_id(self, idempotency_key: str, actor_id: str) -> str | None:
-        with self._tx() as conn:
-            row = conn.execute(
-                "SELECT job_id FROM idempotency_keys WHERE idempotency_key = ? AND actor_id = ?",
-                (idempotency_key, actor_id),
-            ).fetchone()
-            return str(row["job_id"]) if row else None
-
-    def record_idempotency_key(self, idempotency_key: str, actor_id: str, job_id: str) -> None:
-        with self._tx() as conn:
-            conn.execute(
-                """
-                INSERT OR IGNORE INTO idempotency_keys (idempotency_key, actor_id, job_id, created_at)
-                VALUES (?, ?, ?, ?)
-                """,
-                (idempotency_key, actor_id, job_id, utc_now_iso()),
-            )
-
+    # --- AOIs, Scenes & Source Registry ---
     def save_aoi(self, aoi: dict[str, Any]) -> None:
         with self._tx() as conn:
             conn.execute(
@@ -601,7 +585,7 @@ class TerraShieldRepository:
 
     def cancel_job(self, job_id: str, actor_id: str, actor_role: str) -> dict[str, Any]:
         now = utc_now_iso()
-        with self._tx() as conn:
+        with self._tx(immediate=True) as conn:
             row = conn.execute(
                 "SELECT * FROM analysis_jobs WHERE job_id = ?", (job_id,)
             ).fetchone()
@@ -648,9 +632,33 @@ class TerraShieldRepository:
             return [dict(r) for r in rows]
 
     # --- Analysis Jobs ---
-    def create_job(self, job: dict[str, Any], actor_id: str, actor_role: str) -> dict[str, Any]:
+    def create_job(
+        self,
+        job: dict[str, Any],
+        actor_id: str,
+        actor_role: str,
+        *,
+        idempotency_key: str | None = None,
+    ) -> dict[str, Any]:
+        """Create a job, or return the actor's existing job for a repeated key."""
         now = utc_now_iso()
-        with self._tx() as conn:
+        storage_key = None
+        if idempotency_key:
+            # The API strips this separator from client keys. Keep legacy keys readable.
+            storage_key = f"{actor_id}\x1f{idempotency_key}"
+        with self._tx(immediate=storage_key is not None) as conn:
+            if storage_key is not None:
+                existing = conn.execute(
+                    """
+                    SELECT job.*
+                    FROM idempotency_keys AS key
+                    JOIN analysis_jobs AS job ON job.job_id = key.job_id
+                    WHERE key.actor_id = ? AND key.idempotency_key IN (?, ?)
+                    """,
+                    (actor_id, storage_key, idempotency_key),
+                ).fetchone()
+                if existing is not None:
+                    return self._row_to_job(existing)
             conn.execute(
                 """
                 INSERT INTO analysis_jobs (
@@ -672,6 +680,14 @@ class TerraShieldRepository:
                     now,
                 ),
             )
+            if storage_key is not None:
+                conn.execute(
+                    """
+                    INSERT INTO idempotency_keys (idempotency_key, actor_id, job_id, created_at)
+                    VALUES (?, ?, ?, ?)
+                    """,
+                    (storage_key, actor_id, job["job_id"], now),
+                )
             self._append_audit(
                 conn,
                 entity_type="analysis_job",
@@ -684,7 +700,10 @@ class TerraShieldRepository:
                 payload={"provider": job["provider"]},
                 correlation_id=job["job_id"],
             )
-        return self.get_job(job["job_id"]) or {}
+            row = conn.execute(
+                "SELECT * FROM analysis_jobs WHERE job_id = ?", (job["job_id"],)
+            ).fetchone()
+            return self._row_to_job(row)
 
     def update_job(
         self,
@@ -740,7 +759,11 @@ class TerraShieldRepository:
             vals.append(now)
         vals.append(job_id)
         with self._tx() as conn:
-            conn.execute(f"UPDATE analysis_jobs SET {', '.join(fields)} WHERE job_id = ?", vals)
+            conn.execute(
+                f"UPDATE analysis_jobs SET {', '.join(fields)} "
+                "WHERE job_id = ? AND status != 'cancelled'",
+                vals,
+            )
 
     def _row_to_job(self, row: sqlite3.Row) -> dict[str, Any]:
         d = dict(row)

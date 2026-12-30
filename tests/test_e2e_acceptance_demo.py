@@ -254,6 +254,23 @@ def test_full_10_step_offline_acceptance_demo_and_tamper_cli(tmp_path: Path):
             json={"title": "QA Plan", "objectives": "Verify and monitor baseline."},
         ).json()
         assert any(t["status"] == "blocked" for t in plan["tasks"])
+        task = plan["tasks"][0]
+        assert client.get(
+            f"/api/v1/plans/{plan['plan_id']}", headers={"X-Demo-Role": "demo_viewer"}
+        ).status_code == 200
+        assert client.patch(
+            "/api/v1/tasks/nonexistent",
+            headers={"X-Demo-Role": "demo_viewer"},
+            json={"expected_revision": 1},
+        ).status_code == 403
+        edited = client.patch(
+            f"/api/v1/tasks/{task['task_id']}",
+            headers={"X-Demo-Role": "land_manager"},
+            json={"expected_revision": task["revision"], "owner_name": "Demo recovery team"},
+        )
+        assert edited.status_code == 200
+        assert edited.json()["owner_name"] == "Demo recovery team"
+        assert edited.json()["revision"] == task["revision"] + 1
         assert client.post(
             f"/api/v1/plans/{plan['plan_id']}/review",
             headers={"X-Demo-Role": "ecology_specialist"},

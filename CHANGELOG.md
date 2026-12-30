@@ -3,6 +3,16 @@
 All notable changes to TerraShield 2.0 are recorded in this file and tracked via git history at
 https://github.com/Eurt-labs/TerraShield.git.
 
+## [Unreleased]
+
+### Fixed
+
+- Require task edit permission for every recovery task update, including metadata edits.
+- Cancel queued analysis jobs without blocking the runner and keep cancelled status when
+  workers report progress late.
+- Create the analysis job, its audit event, and its actor-scoped idempotency mapping in one
+  SQLite transaction so concurrent retries create and schedule one job.
+
 ## [1.0.0-qa-integration] — 2026-12-30
 
 ### Fixed

@@ -6,13 +6,17 @@ import io
 import sqlite3
 import time
 import zipfile
+from concurrent.futures import Future, ThreadPoolExecutor
 from pathlib import Path
+from threading import Barrier, Thread
 
 import pytest
 from app.api.auth import issue_demo_token
 from app.config import Settings, get_settings
 from app.domain.enums import UserRole
+from app.jobs.runner import BoundedJobRunner
 from app.main import create_app
+from app.repositories.db import TerraShieldRepository
 from cryptography.hazmat.primitives import serialization
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 from fastapi.testclient import TestClient
@@ -90,7 +94,7 @@ def test_idempotency_cancel_bola_and_audit_triggers(tmp_path: Path):
         sites = client.get("/api/v1/demo/sites").json()
         forest = next(s for s in sites if s["site_id"] == "synth-forest-persistence-demo")
 
-        # Idempotency-Key returns identical job_id
+        # Concurrent submissions of one analysis create one job and audit event.
         payload = {
             "aoi": forest["aoi_geojson"],
             "before": forest["recommended_before"],
@@ -98,19 +102,22 @@ def test_idempotency_cancel_bola_and_audit_triggers(tmp_path: Path):
             "provider": "local_demo",
             "analysis_types": ["forest_disturbance"],
         }
-        j1 = client.post(
-            "/api/v1/analyses",
-            headers={"X-Demo-Role": "analyst", "Idempotency-Key": "idem-forest-001"},
-            json=payload,
-        )
-        j2 = client.post(
-            "/api/v1/analyses",
-            headers={"X-Demo-Role": "analyst", "Idempotency-Key": "idem-forest-001"},
-            json=payload,
-        )
-        assert j1.status_code == 202 and j2.status_code == 202
-        assert j1.json()["job_id"] == j2.json()["job_id"]
-        job_id = j1.json()["job_id"]
+        headers = {"X-Demo-Role": "analyst", "Idempotency-Key": "idem-forest-001"}
+        start = Barrier(4)
+
+        def submit_analysis():
+            start.wait(timeout=5)
+            return client.post("/api/v1/analyses", headers=headers, json=payload)
+
+        with ThreadPoolExecutor(max_workers=4) as pool:
+            requests = [pool.submit(submit_analysis) for _ in range(4)]
+            responses = [request.result(timeout=10) for request in requests]
+        assert all(response.status_code == 202 for response in responses)
+        job_id = responses[0].json()["job_id"]
+        assert {response.json()["job_id"] for response in responses} == {job_id}
+        repo = client.app.state.repo
+        assert [job["job_id"] for job in repo.list_jobs()] == [job_id]
+        assert [event["action"] for event in repo.list_audit_events(job_id)] == ["job_created"]
 
         # Wait for forest persistence job to finish
         job = None
@@ -145,7 +152,6 @@ def test_idempotency_cancel_bola_and_audit_triggers(tmp_path: Path):
         assert "no-store" in dl.headers["Cache-Control"]
 
         # DB tables aois, scenes, source_registry populated
-        repo = client.app.state.repo
         assert len(repo.list_aois()) >= 1
         assert len(repo.list_scenes()) >= 2
 
@@ -201,6 +207,59 @@ def test_idempotency_cancel_bola_and_audit_triggers(tmp_path: Path):
                 conn.execute("DELETE FROM audit_events")
         finally:
             conn.close()
+
+
+def test_analysis_key_reuses_legacy_job_and_is_scoped_by_actor(tmp_path: Path):
+    repo = TerraShieldRepository(tmp_path / "analysis.db")
+    job = {
+        "job_id": "job-original",
+        "status": "queued",
+        "stage": "waiting",
+        "provider": "local_demo",
+        "data_origin": "unknown",
+        "request": {},
+    }
+    original = repo.create_job(job, "analyst-one", "analyst")
+    with sqlite3.connect(repo.db_path) as conn:
+        conn.execute(
+            "INSERT INTO idempotency_keys (idempotency_key, actor_id, job_id, created_at) "
+            "VALUES (?, ?, ?, ?)",
+            ("local-analysis", "analyst-one", original["job_id"], original["created_at"]),
+        )
+
+    for actor, expected in (("analyst-one", "job-original"), ("analyst-two", "job-analyst-two")):
+        distinct_job = {**job, "job_id": f"job-{actor}"}
+        first = repo.create_job(distinct_job, actor, "analyst", idempotency_key="local-analysis")
+        retry = repo.create_job(
+            {**job, "job_id": "job-retry"}, actor, "analyst", idempotency_key="local-analysis"
+        )
+        assert first["job_id"] == retry["job_id"] == expected
+    assert len(repo.list_jobs()) == 2
+
+
+@pytest.mark.parametrize("finished", [False, True], ids=["queued-cancellation", "fast-completion"])
+def test_job_runner_allows_synchronous_future_callbacks(monkeypatch, finished: bool):
+    runner = BoundedJobRunner(max_workers=1)
+    future = Future()
+    if finished:
+        future.set_result(None)
+    monkeypatch.setattr(runner._executor, "submit", lambda *args, **kwargs: future)
+    cancel_results = []
+
+    def run_job():
+        runner.submit("demo-job", lambda **kwargs: None, {})
+        cancel_results.append(runner.request_cancel("demo-job"))
+
+    # A regression must fail promptly without leaving an executor worker blocked.
+    thread = Thread(target=run_job, daemon=True)
+    thread.start()
+    thread.join(timeout=2)
+    assert not thread.is_alive()
+    assert cancel_results == [not finished]
+    assert future.cancelled() is not finished
+    assert runner.active_count() == 0
+    assert not runner.request_cancel("demo-job")
+    runner.shutdown()
 
 
 def test_ed25519_signing_and_verify_upload_tamper_checks(tmp_path: Path):

@@ -1,0 +1,554 @@
+"""End-to-end geospatial analysis orchestration service."""
+
+from __future__ import annotations
+
+import json
+import uuid
+from datetime import UTC, datetime
+from pathlib import Path
+from typing import Any
+
+import numpy as np
+from rasterio.features import rasterize
+from shapely.ops import transform as shapely_transform
+from pyproj import Transformer
+
+from app.config import Settings
+from app.repositories.db import TerraShieldRepository
+from evidence.manifest.builder import sha256_file
+from geospatial.ingestion.providers import (
+    EarthSearchSTACProvider,
+    LocalManifestProvider,
+)
+from geospatial.ingestion.validation import infer_utm_crs, validate_aoi_geojson
+from geospatial.indices.spectral import (
+    compute_index_deltas,
+    compute_review_priority,
+    compute_spectral_indices,
+    compute_valid_coverage_fraction,
+    screen_forest_disturbance,
+)
+from geospatial.overlay.context import evaluate_boundary_overlay
+from geospatial.preprocess.alignment import (
+    SPECTRAL_BANDS,
+    build_epoch_composite,
+    build_target_grid,
+    verify_grid_alignment,
+)
+from geospatial.tiles.render import render_mask_png, render_rgb_png, render_scalar_png
+from geospatial.vectorize.polygons import (
+    build_change_geojson_feature,
+    polygonize_and_measure,
+)
+from ml.infer.base import SpectralBaselineAdapter
+
+
+def _utc_iso() -> str:
+    return datetime.now(UTC).isoformat().replace("+00:00", "Z")
+
+
+def run_analysis_job(
+    *,
+    job_id: str,
+    req_dict: dict[str, Any],
+    settings: Settings,
+    repo: TerraShieldRepository,
+    local_provider: LocalManifestProvider,
+    actor_id: str,
+    actor_role: str,
+    site_override_id: str | None = None,
+) -> dict[str, Any]:
+    """Execute a bounded geospatial change-screening job and persist truthful outputs."""
+    thresholds = settings.load_yaml(settings.pipeline_config_path)
+    quality_cfg = thresholds.get("quality", {})
+    mine_cfg = dict(thresholds.get("baseline_mine_candidate", {}))
+    forest_cfg = dict(thresholds.get("baseline_forest_disturbance", {}))
+    priority_cfg = thresholds.get("review_priority", {})
+    opts = req_dict.get("options", {})
+
+    min_comp = int(opts.get("min_component_pixels", mine_cfg.get("min_component_pixels", 4)))
+    dilation = int(opts.get("cloud_dilation_pixels", quality_cfg.get("cloud_dilation_pixels", 1)))
+    target_res = float(opts.get("target_resolution_m", thresholds.get("grid", {}).get("target_resolution_m", 20)))
+    max_cloud = float(opts.get("max_scene_cloud_percent", 20.0))
+    invalid_scl = frozenset(quality_cfg.get("invalid_scl_classes", [0, 1, 3, 8, 9, 10, 11]))
+    min_cov = float(quality_cfg.get("min_valid_coverage_fraction", 0.50))
+
+    try:
+        repo.update_job(job_id, status="running", stage="validating_aoi", progress=0.05)
+        aoi_geom, area_km2, bbox = validate_aoi_geojson(
+            req_dict["aoi"], max_area_km2=settings.max_aoi_km2
+        )
+
+        before_start = datetime.fromisoformat(req_dict["before"]["start"]).date()
+        before_end = datetime.fromisoformat(req_dict["before"]["end"]).date()
+        after_start = datetime.fromisoformat(req_dict["after"]["start"]).date()
+        after_end = datetime.fromisoformat(req_dict["after"]["end"]).date()
+
+        provider_name = req_dict.get("provider", "local_demo")
+        if provider_name == "local_demo":
+            provider = local_provider
+        else:
+            provider = EarthSearchSTACProvider(
+                endpoint=settings.stac_endpoint,
+                collection=settings.stac_collection,
+                allowed_hosts=settings.allowed_stac_hosts,
+            )
+
+        repo.update_job(job_id, stage="discovering_scenes", progress=0.15)
+        before_scenes = provider.search(
+            req_dict["aoi"], before_start, before_end, max_cloud, settings.max_scenes_per_window
+        )
+        after_scenes = provider.search(
+            req_dict["aoi"], after_start, after_end, max_cloud, settings.max_scenes_per_window
+        )
+        if not before_scenes or not after_scenes:
+            msg = (
+                f"No matching scenes found (before={len(before_scenes)}, after={len(after_scenes)}). "
+                "Try expanding the date window, relaxing max cloud cover, or selecting a cached demo site."
+            )
+            repo.update_job(
+                job_id,
+                status="failed",
+                stage="no_scenes_found",
+                error_code="NO_SCENES_FOUND",
+                error_message=msg,
+                completed=True,
+            )
+            return repo.get_job(job_id) or {}
+
+        if provider_name != "local_demo":
+            # Keep live remote execution honest: STAC discovery works live, while COG downloads
+            # should be explicitly fetched/cached via script to prevent slow/unbounded API jobs.
+            scene_ids = [s["item_id"] for s in before_scenes + after_scenes]
+            repo.update_job(
+                job_id,
+                status="succeeded",
+                stage="stac_discovery_only",
+                progress=1.0,
+                data_origin="observed_public",
+                source_scene_ids=scene_ids,
+                warnings=[
+                    "Earth Search STAC discovery succeeded live. Full remote COG window download "
+                    "is delegated to scripts/fetch_singrauli_demo.py to keep API jobs bounded."
+                ],
+                result_summary={"before_scenes": before_scenes, "after_scenes": after_scenes},
+                completed=True,
+            )
+            return repo.get_job(job_id) or {}
+
+        # Determine matched local site metadata (including optional synthetic boundary overlay)
+        matched_site = local_provider.get_site(site_override_id) if site_override_id else None
+        if matched_site is None:
+            for s in local_provider.sites:
+                if before_scenes[0]["item_id"] in s.get("cached_scene_ids", []):
+                    matched_site = s
+                    break
+
+        origin = str(
+            (matched_site or {}).get("data_origin")
+            or before_scenes[0].get("data_origin")
+            or "unknown"
+        )
+        if any(s.get("data_origin") == "synthetic_demo" for s in before_scenes + after_scenes):
+            origin = "synthetic_demo"
+
+        req_bands = list(SPECTRAL_BANDS) + ["SCL"]
+        before_assets = [
+            (s["item_id"], local_provider.resolve_assets(s["item_id"], req_bands))
+            for s in before_scenes
+        ]
+        after_assets = [
+            (s["item_id"], local_provider.resolve_assets(s["item_id"], req_bands))
+            for s in after_scenes
+        ]
+
+        repo.update_job(
+            job_id,
+            stage="aligning_and_compositing",
+            progress=0.35,
+            data_origin=origin,
+            source_scene_ids=[s["item_id"] for s in before_scenes + after_scenes],
+        )
+        epsg = before_scenes[0].get("epsg")
+        if epsg:
+            from pyproj import CRS
+
+            target_crs = CRS.from_epsg(int(epsg))
+        else:
+            target_crs = infer_utm_crs(aoi_geom)
+
+        grid = build_target_grid(aoi_geom, target_crs=target_crs, resolution_m=target_res)
+        before_comp = build_epoch_composite(
+            before_assets,
+            grid,
+            invalid_scl_classes=invalid_scl,
+            cloud_dilation_pixels=dilation,
+            valid_min=float(quality_cfg.get("valid_reflectance_min", -0.05)),
+            valid_max=float(quality_cfg.get("valid_reflectance_max", 1.5)),
+        )
+        after_comp = build_epoch_composite(
+            after_assets,
+            grid,
+            invalid_scl_classes=invalid_scl,
+            cloud_dilation_pixels=dilation,
+            valid_min=float(quality_cfg.get("valid_reflectance_min", -0.05)),
+            valid_max=float(quality_cfg.get("valid_reflectance_max", 1.5)),
+        )
+        verify_grid_alignment(before_comp.grid, after_comp.grid)
+
+        # Build AOI raster mask in projected CRS
+        tx = Transformer.from_crs("EPSG:4326", target_crs, always_xy=True)
+        aoi_proj = shapely_transform(tx.transform, aoi_geom)
+        aoi_mask = rasterize(
+            [(aoi_proj, 1)],
+            out_shape=(grid.height, grid.width),
+            transform=grid.transform,
+            fill=0,
+            dtype=np.uint8,
+        ).astype(bool)
+
+        repo.update_job(job_id, stage="computing_indices", progress=0.60)
+        idx_before = compute_spectral_indices(before_comp.bands, before_comp.valid_mask & aoi_mask)
+        idx_after = compute_spectral_indices(after_comp.bands, after_comp.valid_mask & aoi_mask)
+        deltas, both_valid = compute_index_deltas(idx_before, idx_after)
+        valid_coverage = compute_valid_coverage_fraction(both_valid, aoi_mask=aoi_mask)
+
+        warnings: list[str] = []
+        if valid_coverage < min_cov:
+            warnings.append(
+                f"INSUFFICIENT_COVERAGE: valid both-epochs coverage {valid_coverage * 100:.1f}% "
+                f"is below configured demo threshold {min_cov * 100:.0f}%. Do not interpret missing "
+                "pixels as no change."
+            )
+            repo.update_job(
+                job_id,
+                status="succeeded",
+                stage="insufficient_coverage",
+                progress=1.0,
+                warnings=warnings,
+                result_summary={
+                    "valid_coverage_fraction": round(valid_coverage, 4),
+                    "aoi_area_km2": round(area_km2, 3),
+                    "candidates_created": 0,
+                    "note": "Insufficient cloud-free valid pixel coverage for reliable change screening.",
+                },
+                completed=True,
+            )
+            return repo.get_job(job_id) or {}
+
+        out_dir = settings.resolve_path(settings.data_root) / "runtime" / "jobs" / job_id
+        out_dir.mkdir(parents=True, exist_ok=True)
+
+        # Render shared preview layers (display-stretched PNGs)
+        shared_pngs: list[tuple[str, str, Path]] = [
+            (
+                "before_rgb",
+                f"{job_id}_before_rgb.png",
+                render_rgb_png(
+                    before_comp.bands["B04"],
+                    before_comp.bands["B03"],
+                    before_comp.bands["B02"],
+                    before_comp.valid_mask & aoi_mask,
+                    out_dir / f"{job_id}_before_rgb.png",
+                ),
+            ),
+            (
+                "after_rgb",
+                f"{job_id}_after_rgb.png",
+                render_rgb_png(
+                    after_comp.bands["B04"],
+                    after_comp.bands["B03"],
+                    after_comp.bands["B02"],
+                    after_comp.valid_mask & aoi_mask,
+                    out_dir / f"{job_id}_after_rgb.png",
+                ),
+            ),
+            (
+                "before_false_color",
+                f"{job_id}_before_swir_fc.png",
+                render_rgb_png(
+                    before_comp.bands["B12"],
+                    before_comp.bands["B08"],
+                    before_comp.bands["B04"],
+                    before_comp.valid_mask & aoi_mask,
+                    out_dir / f"{job_id}_before_swir_fc.png",
+                    vmin=0.03,
+                    vmax=0.45,
+                ),
+            ),
+            (
+                "after_false_color",
+                f"{job_id}_after_swir_fc.png",
+                render_rgb_png(
+                    after_comp.bands["B12"],
+                    after_comp.bands["B08"],
+                    after_comp.bands["B04"],
+                    after_comp.valid_mask & aoi_mask,
+                    out_dir / f"{job_id}_after_swir_fc.png",
+                    vmin=0.03,
+                    vmax=0.45,
+                ),
+            ),
+            (
+                "ndvi_before",
+                f"{job_id}_ndvi_before.png",
+                render_scalar_png(
+                    idx_before.ndvi,
+                    before_comp.valid_mask & aoi_mask,
+                    out_dir / f"{job_id}_ndvi_before.png",
+                    vmin=-0.1,
+                    vmax=0.8,
+                    mode="ndvi",
+                ),
+            ),
+            (
+                "ndvi_after",
+                f"{job_id}_ndvi_after.png",
+                render_scalar_png(
+                    idx_after.ndvi,
+                    after_comp.valid_mask & aoi_mask,
+                    out_dir / f"{job_id}_ndvi_after.png",
+                    vmin=-0.1,
+                    vmax=0.8,
+                    mode="ndvi",
+                ),
+            ),
+            (
+                "delta_ndvi",
+                f"{job_id}_delta_ndvi.png",
+                render_scalar_png(
+                    deltas["ndvi"],
+                    both_valid,
+                    out_dir / f"{job_id}_delta_ndvi.png",
+                    vmin=-0.5,
+                    vmax=0.5,
+                    mode="delta",
+                ),
+            ),
+        ]
+
+        repo.update_job(job_id, stage="vectorizing_and_triage", progress=0.82)
+        baseline_adapter = SpectralBaselineAdapter(mine_cfg, version=req_dict.get("pipeline_version", "baseline-v1"))
+        boundary_layer = (matched_site or {}).get("boundary_overlay")
+        requested_types = req_dict.get("analysis_types", ["mine_candidate", "forest_disturbance"])
+        site_label = req_dict.get("site_label") or (matched_site or {}).get("label") or f"AOI ({bbox[0]:.3f}, {bbox[1]:.3f})"
+        source_scene_ids = [s["item_id"] for s in before_scenes + after_scenes]
+
+        case_ids: list[str] = []
+        for atype in requested_types:
+            if atype == "mine_candidate":
+                pred = baseline_adapter.predict(
+                    before_comp.bands,
+                    before_comp.valid_mask & aoi_mask,
+                    after_comp.bands,
+                    after_comp.valid_mask & aoi_mask,
+                )
+                raw_mask = pred.mask
+                model_id = pred.model_id
+                mask_color = (205, 122, 59, 220)  # Attention amber
+            else:
+                raw_mask = screen_forest_disturbance(idx_before, idx_after, deltas, both_valid, forest_cfg)
+                model_id = "spectral-forest-baseline-v1"
+                mask_color = (186, 62, 48, 210)  # Muted brick red
+
+            vec = polygonize_and_measure(
+                raw_mask=raw_mask,
+                both_valid=both_valid,
+                transform=grid.transform,
+                crs=grid.crs,
+                min_component_pixels=min_comp,
+            )
+            if vec.changed_pixel_count == 0:
+                continue
+
+            case_id = f"TS-{uuid.uuid4().hex[:6].upper()}"
+            boundary = evaluate_boundary_overlay(
+                vec.geometry_wgs84, boundary_layer, vec.measurement_crs
+            )
+            priority = compute_review_priority(
+                area_ha=vec.area_ha,
+                valid_coverage_fraction=valid_coverage,
+                persistence_confirmed=None,  # Single before/after pair cannot prove persistence
+                receptor_sensitivity_norm=None,  # No authoritative receptor layer bundled yet
+                cfg=priority_cfg,
+            )
+
+            cm = vec.cleaned_mask
+            metrics_snapshot = {
+                "before_mean_ndvi": round(float(np.nanmean(idx_before.ndvi[cm])), 4),
+                "after_mean_ndvi": round(float(np.nanmean(idx_after.ndvi[cm])), 4),
+                "mean_delta_ndvi": round(float(np.nanmean(deltas["ndvi"][cm])), 4),
+                "mean_delta_nbr": round(float(np.nanmean(deltas["nbr"][cm])), 4),
+                "mean_delta_bsi": round(float(np.nanmean(deltas["bsi"][cm])), 4),
+                "mean_delta_mndwi": round(float(np.nanmean(deltas["mndwi"][cm])), 4),
+                "changed_pixel_count": vec.changed_pixel_count,
+                "component_count": vec.component_count,
+                "pixel_area_m2": vec.pixel_area_m2,
+                "aoi_area_km2": round(area_km2, 3),
+                "grid_bounds_wgs84": bbox,
+                "before_scl_summary": before_comp.scl_summary,
+                "after_scl_summary": after_comp.scl_summary,
+            }
+
+            case_warnings = [
+                "Threshold-only spectral baseline candidate (NOT a trained U-Net model).",
+                "Detected land-cover change is NOT proof of illegality or environmental crime.",
+            ]
+            if origin == "synthetic_demo":
+                case_warnings.append("Synthetic demonstration fixture — illustrative data only.")
+            if boundary.get("synthetic"):
+                case_warnings.append(
+                    "Boundary overlay is SYNTHETIC DEMO only — NOT an official concession lease."
+                )
+            elif boundary.get("status") == "unavailable":
+                case_warnings.append("Concession/permit boundary unavailable; legality unknown.")
+
+            case_obj = {
+                "case_id": case_id,
+                "revision": 1,
+                "analysis_job_id": job_id,
+                "site_label": f"{site_label} — {atype.replace('_', ' ').title()}",
+                "origin": origin,
+                "candidate_type": atype,
+                "geometry": vec.geometry_wgs84,
+                "measurement_crs": vec.measurement_crs,
+                "before_window": req_dict["before"],
+                "after_window": req_dict["after"],
+                "source_scene_ids": source_scene_ids,
+                "effective_grid_resolution_m": int(target_res),
+                "changed_area_ha": round(vec.area_ha, 4),
+                "valid_coverage_fraction": round(valid_coverage, 4),
+                "confidence": {
+                    "value": None,
+                    "type": "uncalibrated_spectral_baseline",
+                    "calibrated": False,
+                    "note": "Spectral baseline does not emit calibrated probabilities.",
+                },
+                "priority": priority,
+                "boundary": boundary,
+                "review_state": "candidate",
+                "recommendation_status": "needs_verification",
+                "algorithm_version": req_dict.get("pipeline_version", "baseline-v1"),
+                "model_id": model_id,
+                "persistence_status": "unavailable_single_pair",
+                "evidence_artifact_ids": [],
+                "metrics_snapshot": metrics_snapshot,
+                "warnings": case_warnings,
+                "created_at": _utc_iso(),
+                "updated_at": _utc_iso(),
+            }
+            repo.upsert_case(case_obj, actor_id=actor_id, actor_role=actor_role)
+
+            # Save shared preview PNG artifacts for this case
+            for kind, fname, path in shared_pngs:
+                digest, size = sha256_file(path)
+                repo.save_artifact(
+                    {
+                        "artifact_id": f"ART-{uuid.uuid4().hex[:10].upper()}",
+                        "kind": kind,
+                        "case_id": case_id,
+                        "job_id": job_id,
+                        "filename": fname,
+                        "storage_path": str(path),
+                        "mime_type": "image/png",
+                        "bytes_size": size,
+                        "sha256": digest,
+                        "crs": "EPSG:4326",
+                        "resolution_m": target_res,
+                        "data_origin": "derived",
+                        "source_refs": source_scene_ids,
+                        "license": "Copernicus Sentinel data (display-stretched preview)",
+                    }
+                )
+
+            # Mask PNG
+            mask_path = out_dir / f"{case_id}_mask.png"
+            render_mask_png(cm, mask_path, color_rgba=mask_color)
+            m_sha, m_size = sha256_file(mask_path)
+            repo.save_artifact(
+                {
+                    "artifact_id": f"ART-{uuid.uuid4().hex[:10].upper()}",
+                    "kind": "change_mask_png",
+                    "case_id": case_id,
+                    "job_id": job_id,
+                    "filename": mask_path.name,
+                    "storage_path": str(mask_path),
+                    "mime_type": "image/png",
+                    "bytes_size": m_size,
+                    "sha256": m_sha,
+                    "crs": "EPSG:4326",
+                    "resolution_m": target_res,
+                    "data_origin": "derived",
+                    "source_refs": source_scene_ids,
+                    "license": "Derived TerraShield mask",
+                }
+            )
+
+            # GeoJSON artifact
+            feat = build_change_geojson_feature(
+                vec,
+                {
+                    "case_id": case_id,
+                    "candidate_type": atype,
+                    "origin": origin,
+                    "algorithm_version": req_dict.get("pipeline_version", "baseline-v1"),
+                    "source_scene_ids": source_scene_ids,
+                    "valid_coverage_fraction": round(valid_coverage, 4),
+                    "boundary_status": boundary["status"],
+                },
+            )
+            fc = {"type": "FeatureCollection", "features": [feat]}
+            gj_path = out_dir / f"{case_id}_change.geojson"
+            gj_path.write_text(json.dumps(fc, indent=2), encoding="utf-8")
+            gj_sha, gj_size = sha256_file(gj_path)
+            repo.save_artifact(
+                {
+                    "artifact_id": f"ART-{uuid.uuid4().hex[:10].upper()}",
+                    "kind": "change_geojson",
+                    "case_id": case_id,
+                    "job_id": job_id,
+                    "filename": gj_path.name,
+                    "storage_path": str(gj_path),
+                    "mime_type": "application/geo+json",
+                    "bytes_size": gj_size,
+                    "sha256": gj_sha,
+                    "crs": "EPSG:4326",
+                    "resolution_m": target_res,
+                    "data_origin": "derived",
+                    "source_refs": source_scene_ids,
+                    "license": "Derived TerraShield vector candidate",
+                }
+            )
+            case_ids.append(case_id)
+
+        repo.update_job(
+            job_id,
+            status="succeeded",
+            stage="completed",
+            progress=1.0,
+            data_origin=origin,
+            source_scene_ids=source_scene_ids,
+            warnings=warnings,
+            case_ids=case_ids,
+            result_summary={
+                "valid_coverage_fraction": round(valid_coverage, 4),
+                "aoi_area_km2": round(area_km2, 3),
+                "grid_shape": [grid.height, grid.width],
+                "grid_bounds_wgs84": bbox,
+                "measurement_crs": grid.crs.to_string(),
+                "candidates_created": len(case_ids),
+                "layer_files": {k: fname for k, fname, _ in shared_pngs},
+            },
+            completed=True,
+        )
+        return repo.get_job(job_id) or {}
+    except Exception as exc:  # noqa: BLE001
+        repo.update_job(
+            job_id,
+            status="failed",
+            stage="error",
+            error_code="PIPELINE_ERROR",
+            error_message=str(exc)[:500],
+            completed=True,
+        )
+        return repo.get_job(job_id) or {}

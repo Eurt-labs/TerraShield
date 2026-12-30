@@ -1,0 +1,12 @@
+{
+  "model_id": "example-unet-s2-6band-not-trained",
+  "version": "0.0.0-placeholder",
+  "status": "not_available",
+  "architecture": "compact-unet-6band",
+  "input_bands": ["B02", "B03", "B04", "B08", "B11", "B12"],
+  "preprocessing_contract": "sentinel2-l2a-6band-scaled-reflectance-20m",
+  "training_dataset": "https://zenodo.org/records/14195737 (not yet downloaded or trained)",
+  "india_holdout_evaluated": false,
+  "checkpoint_sha256": null,
+  "license": "TBD per code/weights/data licenses separately"
+}

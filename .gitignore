@@ -1,0 +1,54 @@
+# Python
+.venv/
+__pycache__/
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+dist/
+build/
+
+# Node / Web
+node_modules/
+apps/web/dist/
+apps/web/.vite/
+apps/web/coverage/
+apps/web/playwright-report/
+apps/web/test-results/
+*.log
+
+# Local secrets & runtime state
+.env
+.env.local
+.env.*.local
+*.pem
+*.key
+!data/manifests/*.json
+*.db
+*.sqlite
+*.sqlite3
+*.db-wal
+*.db-shm
+
+# Large external data, caches, checkpoints, generated exports
+data/raw/*
+!data/raw/.gitkeep
+data/processed/*
+!data/processed/.gitkeep
+data/runtime/*
+!data/runtime/.gitkeep
+data/exports/*
+!data/exports/.gitkeep
+ml/checkpoints/*.pt
+ml/checkpoints/*.pth
+ml/checkpoints/*.onnx
+ml/checkpoints/*.safetensors
+!ml/checkpoints/README.md
+!ml/checkpoints/manifest.example.json
+
+# OS / Editor
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/

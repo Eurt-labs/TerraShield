@@ -1,0 +1,32 @@
+# Multi-criteria restoration option ranking configuration.
+# Weights and example scores are illustrative expert-configurable defaults,
+# NOT empirically validated ecological success forecasts.
+version: "ranking-v1"
+status: illustrative_configurable
+scale_min: 0.0
+scale_max: 5.0
+
+weights:
+  ecological_benefit: 0.45
+  practical_feasibility: 0.30
+  local_alignment: 0.25
+
+rubrics:
+  ecological_benefit: "Reviewed potential to support appropriate reference ecosystem function (0-5)."
+  practical_feasibility: "Operational readiness given access, expertise, and site constraints (0-5)."
+  local_alignment: "Alignment with affected stakeholders, tenure, and local land-manager objectives (0-5)."
+
+# Illustrative hypothetical slide-19 benchmark presets (labeled synthetic_demo in UI & API)
+hypothetical_examples:
+  assisted_natural_regeneration:
+    ecological_benefit: 4.0
+    practical_feasibility: 4.0
+    local_alignment: 4.0
+  native_planting_if_suitable:
+    ecological_benefit: 4.0
+    practical_feasibility: 3.0
+    local_alignment: 4.0
+  monitoring_without_action:
+    ecological_benefit: 2.0
+    practical_feasibility: 5.0
+    local_alignment: 3.0

@@ -1,0 +1,191 @@
+# Approved Source Registry (public metadata, licenses, and verification status)
+# Checked date: 2026-12-30. No copyrighted full text is copied into this repository.
+sources:
+  - source_id: S2-L2A-EARTHSEARCH
+    type: satellite_imagery
+    provider: "Element 84 Earth Search / Copernicus Sentinel-2"
+    title: "Sentinel-2 L2A Harmonized Surface Reflectance COGs (Collection 1)"
+    url: "https://earth-search.aws.element84.com/v1"
+    version: "sentinel-2-l2a (processing baselines 05.00–05.13)"
+    published_date: null
+    checked_date: "2026-12-30"
+    scope: "Global optical multispectral surface reflectance; B02/B03/B04/B08 at 10 m, B11/B12/SCL at 20 m"
+    jurisdiction: "global"
+    resolution_or_scale: "10 m / 20 m native"
+    license: "Copernicus Sentinel Data Terms (open public access)"
+    permitted_use: "Public observation, derivative change screening, non-accusatory analysis"
+    redistribution: "Allowed with attribution under Copernicus Sentinel terms"
+    attribution: "Contains modified Copernicus Sentinel data processed via Element 84 Earth Search STAC."
+    verification_status: "verified_api_live"
+    notes: "Verified live 2026-12-30: scale=0.0001, offset=-0.1, nodata=0 in raster:bands metadata."
+
+  - source_id: SER-2026
+    type: ecological_standard
+    provider: "Society for Ecological Restoration (SER)"
+    title: "International Principles and Standards for the Practice of Ecological Restoration (3rd edition)"
+    url: "https://www.ser.org/general/custom.asp?page=SERStandards"
+    version: "3rd-ed-2026-06"
+    published_date: "2026-06"
+    checked_date: "2026-12-30"
+    scope: "Reference ecosystems, ecological integrity, stakeholder engagement, recovery indicators"
+    jurisdiction: "global"
+    resolution_or_scale: "guidance_principles"
+    license: "External reference (DOI 10.1111/rec.70441); metadata/paraphrase only"
+    permitted_use: "Citation and paraphrased procedural guidance"
+    redistribution: "Do not redistribute full source text; store citations and paraphrased rule summaries"
+    attribution: "SER (2026), International Principles and Standards for Ecological Restoration, 3rd ed."
+    verification_status: "metadata_only_pending_specialist_review"
+    notes: "Cited from Master Brief; full copyrighted text not bundled in repo."
+
+  - source_id: FAO-RESTORATION
+    type: ecological_guidance
+    provider: "Food and Agriculture Organization of the United Nations (FAO)"
+    title: "Sustainable Forest Management Toolbox — Forest Restoration Module"
+    url: "https://www.fao.org/sustainable-forest-management-toolbox/modules/forest-restoration/"
+    version: "web-reference-2026"
+    published_date: null
+    checked_date: "2026-12-30"
+    scope: "Forest restoration planning, monitoring implementation and outcomes, adaptive management"
+    jurisdiction: "global"
+    resolution_or_scale: "guidance_module"
+    license: "FAO Open Access / external reference; paraphrased summaries only"
+    permitted_use: "Citation and paraphrased workflow guidance"
+    redistribution: "Link and citation only"
+    attribution: "FAO Sustainable Forest Management Toolbox — Forest Restoration."
+    verification_status: "metadata_only_pending_specialist_review"
+
+  - source_id: FAO-FLR
+    type: ecological_guidance
+    provider: "Food and Agriculture Organization of the United Nations (FAO)"
+    title: "Forest and Landscape Restoration — Basic Knowledge & Monitoring"
+    url: "https://www.fao.org/sustainable-forest-management-toolbox/modules/forest-and-landscape-restoration/basic-knowledge/en/"
+    version: "web-reference-2026"
+    published_date: null
+    checked_date: "2026-12-30"
+    scope: "Ecological, livelihood, and governance indicators; locally defined objectives"
+    jurisdiction: "global"
+    resolution_or_scale: "guidance_module"
+    license: "FAO Open Access / external reference; paraphrased summaries only"
+    permitted_use: "Citation and paraphrased indicator guidance"
+    redistribution: "Link and citation only"
+    attribution: "FAO Forest and Landscape Restoration Module."
+    verification_status: "metadata_only_pending_specialist_review"
+
+  - source_id: MOC-INDIA-2025
+    type: regulatory_guidance
+    provider: "Ministry of Coal, Government of India"
+    title: "Guidelines for Preparation of Mining Plan and Mine Closure Plan for Coal and Lignite Blocks (2025)"
+    url: "https://coal.nic.in/acts-rules-policies/rules/guidelines-preparation-mining-plan-and-mine-closure-plan-coal-and-lignite"
+    version: "2025"
+    published_date: "2025"
+    checked_date: "2026-12-30"
+    scope: "Coal and lignite mining plan and mine closure frameworks in India; NOT universal to all minerals/sites"
+    jurisdiction: "india_coal_lignite_only"
+    resolution_or_scale: "national_sectoral_guideline"
+    license: "Government of India public policy reference; link and metadata only"
+    permitted_use: "Checklist referral prompting specialist review of applicable provisions"
+    redistribution: "Link and citation only; no automatic compliance determination"
+    attribution: "Ministry of Coal, Government of India (2025)."
+    verification_status: "metadata_only_pending_specialist_review"
+
+  - source_id: CCO-CLOSURE-2025
+    type: regulatory_guidance
+    provider: "Coal Controller's Organization (India)"
+    title: "Mine Closure Overview & Final Guidelines PDF (2025)"
+    url: "https://www.coalcontroller.gov.in/introduction-mine-closure"
+    version: "2025"
+    published_date: "2025"
+    checked_date: "2026-12-30"
+    scope: "Progressive and final mine closure monitoring concepts for applicable coal/lignite blocks"
+    jurisdiction: "india_coal_lignite_only"
+    resolution_or_scale: "national_sectoral_guideline"
+    license: "Public government reference; link and metadata only"
+    permitted_use: "Reference prompt for qualified mine-closure specialists"
+    redistribution: "Link and citation only"
+    attribution: "Coal Controller's Organization, Government of India."
+    verification_status: "metadata_only_pending_specialist_review"
+
+  - source_id: JASANSKY-2024
+    type: labeled_dataset
+    provider: "Jasansky et al. (Zenodo)"
+    title: "Global ML-ready dataset for mining areas in satellite images"
+    url: "https://zenodo.org/records/14195737"
+    version: "2024"
+    published_date: "2024"
+    checked_date: "2026-12-30"
+    scope: "1,210 validated mining sites (labels/polygons/scene refs; raw imagery excluded)"
+    jurisdiction: "global"
+    resolution_or_scale: "Sentinel-2 scale"
+    license: "CC BY-SA 4.0 (reported; confirm before bundling)"
+    permitted_use: "Future ML training/validation reference; NOT downloaded in P0 offline demo"
+    redistribution: "Verify share-alike terms before redistributing derived labels"
+    attribution: "Jasansky et al. (2024), Zenodo DOI 10.5281/zenodo.14195737."
+    verification_status: "catalogued_not_downloaded"
+
+  - source_id: MAUS-2022
+    type: historical_inventory
+    provider: "Maus et al. (PANGAEA)"
+    title: "Global mining polygons v2 (2019 Sentinel-2 historical baseline)"
+    url: "https://doi.org/10.1594/PANGAEA.942325"
+    version: "v2-2022"
+    published_date: "2022"
+    checked_date: "2026-12-30"
+    scope: "44,929 mining polygons globally; historical footprint, NOT legal leases"
+    jurisdiction: "global"
+    resolution_or_scale: "Sentinel-2 baseline"
+    license: "CC BY-SA 4.0 (reported)"
+    permitted_use: "Historical mine footprint context only; NOT downloaded in P0 offline demo"
+    redistribution: "Verify share-alike obligations"
+    attribution: "Maus et al. (2022), Sci Data / PANGAEA."
+    verification_status: "catalogued_not_downloaded"
+
+  - source_id: COPERNICUS-DEM-GLO30
+    type: terrain_context
+    provider: "Copernicus / ESA"
+    title: "Copernicus DEM GLO-30 (30 m surface model)"
+    url: "https://developers.google.com/earth-engine/datasets/catalog/COPERNICUS_DEM_GLO30_2024_1"
+    version: "2024_1"
+    published_date: "2024"
+    checked_date: "2026-12-30"
+    scope: "30 m historical DSM context; NOT a current slope-stability engineering survey"
+    jurisdiction: "global"
+    resolution_or_scale: "30 m"
+    license: "Copernicus DEM licence (check terms)"
+    permitted_use: "Regional terrain screening only (planned P1)"
+    redistribution: "Not bundled in P0 offline demo"
+    attribution: "Copernicus DEM GLO-30."
+    verification_status: "catalogued_not_downloaded"
+
+  - source_id: SOILGRIDS-250M
+    type: soil_context
+    provider: "ISRIC"
+    title: "SoilGrids 250 m modeled soil properties"
+    url: "https://isric.org/explore/soilgrids/"
+    version: "v2.0"
+    published_date: null
+    checked_date: "2026-12-30"
+    scope: "250 m modeled soil estimates with uncertainty; NOT fine-scale site or contamination testing"
+    jurisdiction: "global"
+    resolution_or_scale: "250 m"
+    license: "CC BY 4.0 (verify current FAQ)"
+    permitted_use: "Regional background context only (planned P1)"
+    redistribution: "Not bundled in P0 offline demo"
+    attribution: "ISRIC World Soil Information — SoilGrids."
+    verification_status: "catalogued_not_downloaded"
+
+  - source_id: HYDROSHEDS
+    type: hydrology_context
+    provider: "HydroSHEDS"
+    title: "HydroSHEDS catchments and river network"
+    url: "https://www.hydrosheds.org/"
+    version: "catalogued"
+    published_date: null
+    checked_date: "2026-12-30"
+    scope: "Hydrological network screening; NOT water-quality or toxicity measurement"
+    jurisdiction: "global"
+    resolution_or_scale: "15s–30s / catchment"
+    license: "Check HydroSHEDS terms before commercial/public redistribution"
+    permitted_use: "Downstream receptor screening (planned P1)"
+    redistribution: "Not bundled in P0 offline demo"
+    attribution: "HydroSHEDS."
+    verification_status: "catalogued_not_downloaded"

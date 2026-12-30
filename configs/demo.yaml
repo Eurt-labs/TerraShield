@@ -1,0 +1,35 @@
+# Demo site manifest defaults (illustrative benchmark sites; no allegation of illegality)
+version: "demo-v1"
+sites:
+  - site_id: singrauli-jayant-sector
+    label: "Singrauli Coalfield Sector (Real Sentinel-2 L2A Benchmark)"
+    region: "Singrauli, Madhya Pradesh / Sonbhadra, Uttar Pradesh, India"
+    data_origin: observed_public
+    description: >-
+      Public Sentinel-2 L2A dry-season scenes clipped to an ~10 x 10 km benchmark
+      sector in the Singrauli coalfield (Jayant-Nigahi-Dudhichua area). Demonstrates
+      measurable land-cover change only; not an allegation against any operator.
+      Permit boundary overlay is explicitly synthetic_demo because no verified bulk
+      public lease geometry is bundled.
+    recommended_before:
+      start: "2019-11-01"
+      end: "2019-11-30"
+    recommended_after:
+      start: "2026-11-01"
+      end: "2026-11-30"
+    monitoring_followup:
+      start: "2025-11-01"
+      end: "2025-11-30"
+  - site_id: toy-grid-demo
+    label: "Synthetic 4-Cell Grid Fixture (TS-DEMO-001)"
+    region: "Synthetic Test Harness (EPSG:32644)"
+    data_origin: synthetic_demo
+    description: >-
+      Controlled synthetic fixture reproducing the 4 x 400 m2 = 0.16 ha area check,
+      invalid-pixel exclusion, and missing-boundary workflow for offline unit/UX demos.
+    recommended_before:
+      start: "2019-11-01"
+      end: "2019-11-30"
+    recommended_after:
+      start: "2026-11-01"
+      end: "2026-11-30"

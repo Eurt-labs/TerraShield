@@ -1,0 +1,27 @@
+# TerraShield 2.0 default runtime configuration
+app_name: TerraShield
+tagline: "Detect Change. Verify Evidence. Guide Recovery."
+schema_version: "1.0"
+default_mode: offline_demo
+disclaimer: >-
+  TerraShield is an environmental decision-support research prototype.
+  Detected land-cover changes, boundary overlays, priority scores, and draft
+  recommendations do not establish legal liability, regulatory non-compliance,
+  or certified ecological remediation designs. Human expert verification is required.
+limits:
+  max_aoi_km2: 250.0
+  max_scenes_per_window: 5
+  max_window_days: 120
+  max_job_workers: 2
+  max_upload_bytes: 5242880
+  max_case_page_size: 100
+  min_valid_coverage_fraction: 0.50
+supported_analysis_types:
+  - mine_candidate
+  - forest_disturbance
+provider_allowlist:
+  stac_hosts:
+    - earth-search.aws.element84.com
+  asset_hosts:
+    - sentinel-cogs.s3.us-west-2.amazonaws.com
+    - earth-search.aws.element84.com

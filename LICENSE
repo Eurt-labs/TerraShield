@@ -1,0 +1,11 @@
+LICENSE — PENDING TEAM DECISION
+
+No open-source software license has been finalized yet by the TerraShield team
+for the original application code. Until the team chooses and publishes an
+explicit license (e.g., MIT or Apache-2.0 for original code), treat original
+code as all rights reserved for review/hackathon evaluation purposes only.
+
+Third-party libraries, public satellite data, ecological standards, regulatory
+guidelines, and external datasets remain strictly under their respective
+licenses and terms. See THIRD_PARTY_NOTICES.md and docs/source-registry.md.
+Do NOT mislicense external datasets or copyrighted reference standards.

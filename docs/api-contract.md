@@ -1,0 +1,36 @@
+# TerraShield 2.0 — API Contract
+
+The machine-readable OpenAPI 3.1 contract exported directly from FastAPI is committed at
+[`docs/openapi.json`](openapi.json). Regenerate it after any schema or route change:
+
+```bash
+uv run python scripts/export_openapi.py
+```
+
+## Conventions
+- **Versioned prefix:** `/api/v1` (system probes at `/health` and `/ready`).
+- **Response error envelope (`ErrorEnvelope`):** `{code, message, request_id, retryable, details}`.
+- **Request tracing:** Every response sets `X-Request-ID`.
+- **Optimistic concurrency:** State-changing review/plan/task endpoints require `expected_revision`
+  and return `409 Conflict` when stale.
+- **Auth in `offline_demo`:** Pass `X-Demo-Role` (`demo_viewer`, `analyst`, `ecology_specialist`,
+  `field_team`, `land_manager`, `admin`) or bearer token from `POST /api/v1/auth/demo-token`.
+- **Geometry:** EPSG:4326 GeoJSON (`[longitude, latitude]`); projected CRS always disclosed in
+  `measurement_crs`.
+
+## Implemented Paths (32 total)
+
+| Group | Endpoints |
+|---|---|
+| System / Auth | `GET /health`, `GET /ready`, `GET /api/v1/config/public`, `POST /api/v1/auth/demo-token` |
+| Sources & Demo | `GET /api/v1/sources`, `GET /api/v1/demo/sites` |
+| Scenes & Jobs | `POST /api/v1/scenes/search`, `POST /api/v1/analyses` (202), `GET /api/v1/analyses`, `GET /api/v1/analyses/{job_id}`, `GET /api/v1/analyses/{job_id}/results` |
+| Cases & Reviews | `GET /api/v1/cases`, `GET /api/v1/cases/{case_id}`, `GET /api/v1/cases/{case_id}/context`, `POST /api/v1/cases/{case_id}/review`, `GET /api/v1/cases/{case_id}/reviews`, `GET /api/v1/cases/{case_id}/observations`, `POST /api/v1/cases/{case_id}/observations` |
+| Evidence & Audit | `GET /api/v1/cases/{case_id}/evidence`, `POST /api/v1/cases/{case_id}/exports`, `GET /api/v1/artifacts/{artifact_id}/download`, `POST /api/v1/evidence/{bundle_id}/verify`, `GET /api/v1/cases/{case_id}/audit` |
+| Recommendations | `GET /api/v1/cases/{case_id}/recommendations`, `POST /api/v1/cases/{case_id}/recommendations`, `POST /api/v1/recommendations/{recommendation_id}/review` |
+| Plans & Tasks | `GET /api/v1/cases/{case_id}/plans`, `POST /api/v1/cases/{case_id}/plans`, `GET /api/v1/plans`, `GET /api/v1/plans/{plan_id}`, `PATCH /api/v1/plans/{plan_id}`, `POST /api/v1/plans/{plan_id}/review`, `POST /api/v1/plans/{plan_id}/tasks`, `PATCH /api/v1/tasks/{task_id}` |
+| Monitoring | `GET /api/v1/plans/{plan_id}/monitoring`, `POST /api/v1/plans/{plan_id}/monitoring/observations`, `POST /api/v1/plans/{plan_id}/monitoring/review` |
+
+## Deferred Optional Routes (P1)
+- `GET /api/v1/tiles/{layer_id}/{z}/{x}/{y}` (dynamic COG/TiTiler tile serving; P0 uses rendered RGBA PNG artifacts via `/api/v1/artifacts/{id}/download`).
+- `POST /api/v1/analyses/{job_id}/cancel` (not claimed until cooperative cancellation is wired).

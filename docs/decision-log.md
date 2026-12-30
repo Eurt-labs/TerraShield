@@ -1,0 +1,23 @@
+# Architectural Decision Log (ADR)
+
+## ADR-001: Modular Monolith over Microservices (2026-12-30)
+- **Decision:** Keep FastAPI, geospatial pipeline, restoration engine, evidence builder, and SQLite WAL adapter in one modular monolith with explicit package boundaries.
+- **Rationale:** Minimizes deployment friction for an offline hackathon demo while preserving clean adapters (`SatelliteProvider`, `MineSegmentation`, `TerraShieldRepository`, `BoundedJobRunner`) for future scaling.
+
+## ADR-002: Preserve Existing Remote Scaffold (`81024d5`) & Fix Bugs (2026-12-30)
+- **Decision:** Sync workspace to existing `origin/main` (`81024d5`) rather than force-pushing or discarding existing modules; merge local `Agents.md` instructions into `AGENTS.md`.
+- **Bugs fixed:**
+  - `services/api/app/config.py`: `parents[4]` -> `parents[3]` (`PROJECT_ROOT`).
+  - `services/api/app/repositories/db.py`: `INSERT OR REPLACE` -> `ON CONFLICT DO UPDATE` for FK integrity; added missing tables (`schema_migrations`, `users`, `aois`, `source_registry`, `scenes`) and status guards on plan/recommendation approval.
+  - `evidence/manifest/builder.py`: added duplicate ZIP entry rejection.
+
+## ADR-003: Synthetic-Only Default Offline Fixture (2026-12-30)
+- **Decision:** Ship `scripts/seed_demo.py` generating tiny `toy_grid` GeoTIFFs (~5.7 KB) labeled `synthetic_demo` rather than pretending un-downloaded Sentinel-2 scenes exist.
+- **Rationale:** Guarantees truthful offline reproducibility for the exact `0.16 ha` check, cloud masking, and evidence verification without violating network or licensing boundaries.
+
+## ADR-004: Python 3.12 + `uv.lock` and React 19 + Vite + `package-lock.json` (2026-12-30)
+- **Decision:** Target CPython 3.12 via `uv` (wheels verified for `rasterio 1.5.2`, `shapely 2.2.0`, `pyproj 3.8.0`, `numpy 2.6.0`) and Node 22 / React 19 / TypeScript / Vite / MapLibre GL JS / Recharts in `apps/web/`.
+- **Rationale:** Matches Master Brief preferred stack while delivering reproducible lockfiles.
+
+## ADR-005: Defer Open-Source License Choice to Team (2026-12-30)
+- **Decision:** Place a pending-team-decision notice in `LICENSE` rather than unilaterally choosing MIT/Apache or mislicensing external datasets.

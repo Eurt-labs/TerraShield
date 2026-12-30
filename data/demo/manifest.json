@@ -1,0 +1,315 @@
+{
+  "schema_version": "1.0",
+  "generated_by": "scripts/seed_demo.py",
+  "warning": "Contains SYNTHETIC demonstration fixtures only. No real satellite observations or real operator boundaries are bundled here.",
+  "sites": [
+    {
+      "site_id": "toy-grid-demo",
+      "label": "Synthetic 4-Cell Grid Fixture (TS-DEMO-001)",
+      "region": "Synthetic Test Harness (EPSG:32644 \u2014 NOT a real site claim)",
+      "data_origin": "synthetic_demo",
+      "description": "Controlled synthetic 20x20 grid at 20 m resolution reproducing the exact 4 x 400 m2 = 0.16 ha area verification, isolated-pixel filtering, SCL cloud masking with dilation, and synthetic permit boundary check. Not real imagery.",
+      "bbox": [
+        82.47517,
+        24.045002,
+        82.479144,
+        24.048652
+      ],
+      "aoi_geojson": {
+        "type": "Polygon",
+        "coordinates": [
+          [
+            [
+              82.47910269894304,
+              24.045001895975957
+            ],
+            [
+              82.47914407913797,
+              24.04861357973552
+            ],
+            [
+              82.47521120440115,
+              24.048651533774066
+            ],
+            [
+              82.47516993413402,
+              24.04503984360961
+            ],
+            [
+              82.47910269894304,
+              24.045001895975957
+            ]
+          ]
+        ]
+      },
+      "recommended_before": {
+        "start": "2019-11-01",
+        "end": "2019-11-30"
+      },
+      "recommended_after": {
+        "start": "2026-11-01",
+        "end": "2026-11-30"
+      },
+      "monitoring_followup": null,
+      "cached_scene_ids": [
+        "SYNTH-TS-DEMO-001-BEFORE_2019",
+        "SYNTH-TS-DEMO-001-AFTER_2026"
+      ],
+      "boundary_note": "Includes a SYNTHETIC DEMO boundary polygon to illustrate geometric screening. NOT an official government lease or permit boundary.",
+      "boundary_overlay": {
+        "layer_id": "SYNTH-PERMIT-DEMO-01",
+        "source_id": null,
+        "as_of": "2026-12-30",
+        "synthetic": true,
+        "stale": false,
+        "geometry": {
+          "type": "Polygon",
+          "coordinates": [
+            [
+              [
+                82.47695000847627,
+                24.045925701654625
+              ],
+              [
+                82.47696860226522,
+                24.04755096095251
+              ],
+              [
+                82.47578874924925,
+                24.047562340529637
+              ],
+              [
+                82.47577017030049,
+                24.045937080367555
+              ],
+              [
+                82.47695000847627,
+                24.045925701654625
+              ]
+            ]
+          ]
+        }
+      }
+    }
+  ],
+  "scenes": [
+    {
+      "provider": "local_demo",
+      "collection": "synthetic-sentinel2-grid",
+      "item_id": "SYNTH-TS-DEMO-001-BEFORE_2019",
+      "acquired_at": "2019-11-15T05:10:00Z",
+      "bbox": [
+        82.47517,
+        24.045002,
+        82.479144,
+        24.048652
+      ],
+      "geometry": {
+        "type": "Polygon",
+        "coordinates": [
+          [
+            [
+              82.47910269894304,
+              24.045001895975957
+            ],
+            [
+              82.47914407913797,
+              24.04861357973552
+            ],
+            [
+              82.47521120440115,
+              24.048651533774066
+            ],
+            [
+              82.47516993413402,
+              24.04503984360961
+            ],
+            [
+              82.47910269894304,
+              24.045001895975957
+            ]
+          ]
+        ]
+      },
+      "epsg": 32644,
+      "cloud_cover_percent": 0.0,
+      "processing_level": "SYNTHETIC_L2A_FIXTURE",
+      "native_resolution_m": {
+        "B02": 20,
+        "B03": 20,
+        "B04": 20,
+        "B08": 20,
+        "B11": 20,
+        "B12": 20,
+        "SCL": 20
+      },
+      "assets": {
+        "B02": {
+          "local_path": "toy_grid/before_2019_B02.tif",
+          "scale": 0.0001,
+          "offset": -0.1,
+          "nodata": 0,
+          "native_resolution_m": 20
+        },
+        "B03": {
+          "local_path": "toy_grid/before_2019_B03.tif",
+          "scale": 0.0001,
+          "offset": -0.1,
+          "nodata": 0,
+          "native_resolution_m": 20
+        },
+        "B04": {
+          "local_path": "toy_grid/before_2019_B04.tif",
+          "scale": 0.0001,
+          "offset": -0.1,
+          "nodata": 0,
+          "native_resolution_m": 20
+        },
+        "B08": {
+          "local_path": "toy_grid/before_2019_B08.tif",
+          "scale": 0.0001,
+          "offset": -0.1,
+          "nodata": 0,
+          "native_resolution_m": 20
+        },
+        "B11": {
+          "local_path": "toy_grid/before_2019_B11.tif",
+          "scale": 0.0001,
+          "offset": -0.1,
+          "nodata": 0,
+          "native_resolution_m": 20
+        },
+        "B12": {
+          "local_path": "toy_grid/before_2019_B12.tif",
+          "scale": 0.0001,
+          "offset": -0.1,
+          "nodata": 0,
+          "native_resolution_m": 20
+        },
+        "SCL": {
+          "local_path": "toy_grid/before_2019_SCL.tif",
+          "scale": 1.0,
+          "offset": 0.0,
+          "nodata": 0,
+          "native_resolution_m": 20
+        }
+      },
+      "license": "Synthetic test fixture generated by scripts/seed_demo.py",
+      "data_origin": "synthetic_demo",
+      "cache_state": "cached_local",
+      "notes": [
+        "SYNTHETIC FIXTURE ONLY \u2014 NOT genuine Sentinel-2 imagery.",
+        "Reflectance uses scale=0.0001, offset=-0.1 matching Sentinel-2 Collection 1."
+      ]
+    },
+    {
+      "provider": "local_demo",
+      "collection": "synthetic-sentinel2-grid",
+      "item_id": "SYNTH-TS-DEMO-001-AFTER_2026",
+      "acquired_at": "2026-11-15T05:10:00Z",
+      "bbox": [
+        82.47517,
+        24.045002,
+        82.479144,
+        24.048652
+      ],
+      "geometry": {
+        "type": "Polygon",
+        "coordinates": [
+          [
+            [
+              82.47910269894304,
+              24.045001895975957
+            ],
+            [
+              82.47914407913797,
+              24.04861357973552
+            ],
+            [
+              82.47521120440115,
+              24.048651533774066
+            ],
+            [
+              82.47516993413402,
+              24.04503984360961
+            ],
+            [
+              82.47910269894304,
+              24.045001895975957
+            ]
+          ]
+        ]
+      },
+      "epsg": 32644,
+      "cloud_cover_percent": 1.0,
+      "processing_level": "SYNTHETIC_L2A_FIXTURE",
+      "native_resolution_m": {
+        "B02": 20,
+        "B03": 20,
+        "B04": 20,
+        "B08": 20,
+        "B11": 20,
+        "B12": 20,
+        "SCL": 20
+      },
+      "assets": {
+        "B02": {
+          "local_path": "toy_grid/after_2026_B02.tif",
+          "scale": 0.0001,
+          "offset": -0.1,
+          "nodata": 0,
+          "native_resolution_m": 20
+        },
+        "B03": {
+          "local_path": "toy_grid/after_2026_B03.tif",
+          "scale": 0.0001,
+          "offset": -0.1,
+          "nodata": 0,
+          "native_resolution_m": 20
+        },
+        "B04": {
+          "local_path": "toy_grid/after_2026_B04.tif",
+          "scale": 0.0001,
+          "offset": -0.1,
+          "nodata": 0,
+          "native_resolution_m": 20
+        },
+        "B08": {
+          "local_path": "toy_grid/after_2026_B08.tif",
+          "scale": 0.0001,
+          "offset": -0.1,
+          "nodata": 0,
+          "native_resolution_m": 20
+        },
+        "B11": {
+          "local_path": "toy_grid/after_2026_B11.tif",
+          "scale": 0.0001,
+          "offset": -0.1,
+          "nodata": 0,
+          "native_resolution_m": 20
+        },
+        "B12": {
+          "local_path": "toy_grid/after_2026_B12.tif",
+          "scale": 0.0001,
+          "offset": -0.1,
+          "nodata": 0,
+          "native_resolution_m": 20
+        },
+        "SCL": {
+          "local_path": "toy_grid/after_2026_SCL.tif",
+          "scale": 1.0,
+          "offset": 0.0,
+          "nodata": 0,
+          "native_resolution_m": 20
+        }
+      },
+      "license": "Synthetic test fixture generated by scripts/seed_demo.py",
+      "data_origin": "synthetic_demo",
+      "cache_state": "cached_local",
+      "notes": [
+        "SYNTHETIC FIXTURE ONLY \u2014 NOT genuine Sentinel-2 imagery.",
+        "Reflectance uses scale=0.0001, offset=-0.1 matching Sentinel-2 Collection 1."
+      ]
+    }
+  ]
+}

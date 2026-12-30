@@ -1,0 +1,1160 @@
+"""Versioned FastAPI route handlers implementing the TerraShield 2.0 shared API contract."""
+
+from __future__ import annotations
+
+import uuid
+from datetime import UTC, datetime
+from pathlib import Path
+from typing import Any
+
+from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
+from fastapi.responses import FileResponse
+from pydantic import BaseModel, Field
+from shapely.geometry import box, shape
+
+from app.api.auth import (
+    ActorContext,
+    get_current_actor,
+    issue_demo_token,
+    require_permission,
+)
+from app.config import Settings, get_settings
+from app.domain.enums import (
+    MonitoringPlanStatus,
+    TaskStatus,
+    UserRole,
+    VerificationStatus,
+)
+from app.domain.schemas import (
+    AnalysisJobResponse,
+    AnalysisRequest,
+    ArtifactInfo,
+    AuditEvent,
+    CaseDetail,
+    CaseSummary,
+    DemoSiteInfo,
+    EvidenceBundleInfo,
+    EvidenceVerificationResult,
+    FieldObservation,
+    FieldObservationCreate,
+    MonitoringObservationCreate,
+    MonitoringReviewRequest,
+    PlanCreateRequest,
+    PlanPatchRequest,
+    PlanReviewRequest,
+    RecommendationItem,
+    RecommendationReviewRequest,
+    RecommendationSet,
+    RecoveryPlan,
+    ReviewEvent,
+    ReviewRequest,
+    SceneDescriptor,
+    SceneSearchRequest,
+    SourceRegistryRecord,
+    TaskCreateRequest,
+    TaskPatchRequest,
+)
+from app.domain.workflows import (
+    TASK_EXECUTOR_ROLES,
+    TASK_VERIFIER_ROLES,
+    validate_case_transition,
+    validate_monitoring_transition,
+    validate_task_transition,
+)
+from app.jobs.runner import BoundedJobRunner
+from app.repositories.db import TerraShieldRepository
+from app.services.exporter import export_case_evidence_bundle
+from app.services.pipeline import run_analysis_job
+from evidence.audit.chain import verify_audit_chain
+from evidence.manifest.builder import verify_evidence_bundle
+from geospatial.ingestion.providers import EarthSearchSTACProvider, LocalManifestProvider
+from geospatial.ingestion.validation import AOIValidationError, validate_aoi_geojson
+from restoration.impact.features import build_impact_features
+from restoration.monitoring.checks import evaluate_monitoring_observation
+from restoration.planning.builder import build_draft_plan_artifacts
+from restoration.recommendation.service import RecommendationService
+
+router = APIRouter()
+
+
+class DemoTokenRequest(BaseModel):
+    actor_id: str = Field(default="demo-analyst", min_length=2, max_length=64)
+    role: UserRole = UserRole.ANALYST
+
+
+class GenerateRecommendationsRequest(BaseModel):
+    expected_case_revision: int | None = Field(default=None, ge=1)
+    include_hypothetical_scores: bool = False
+    custom_criteria: dict[str, dict[str, float | None]] | None = None
+
+
+def _repo(request: Request) -> TerraShieldRepository:
+    return request.app.state.repo
+
+
+def _local_provider(request: Request) -> LocalManifestProvider:
+    return request.app.state.local_provider
+
+
+def _runner(request: Request) -> BoundedJobRunner:
+    return request.app.state.job_runner
+
+
+def _rec_service(request: Request) -> RecommendationService:
+    return request.app.state.rec_service
+
+
+def _parse_bbox(raw: str | None) -> tuple[float, float, float, float] | None:
+    if not raw:
+        return None
+    parts = [p.strip() for p in raw.split(",")]
+    if len(parts) != 4:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            detail="bbox must contain 4 comma-separated floats: minLon,minLat,maxLon,maxLat.",
+        )
+    try:
+        minx, miny, maxx, maxy = (float(p) for p in parts)
+    except ValueError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            detail="bbox values must be numeric.",
+        ) from exc
+    if minx >= maxx or miny >= maxy:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            detail="bbox must satisfy minLon < maxLon and minLat < maxLat.",
+        )
+    return (minx, miny, maxx, maxy)
+
+
+def _format_job_response(job: dict[str, Any]) -> AnalysisJobResponse:
+    return AnalysisJobResponse(
+        job_id=job["job_id"],
+        status=job["status"],
+        stage=job["stage"],
+        progress=job.get("progress"),
+        created_at=job["created_at"],
+        updated_at=job.get("updated_at"),
+        completed_at=job.get("completed_at"),
+        provider=job.get("provider", "local_demo"),
+        data_origin=job.get("data_origin", "unknown"),
+        source_scene_ids=job.get("source_scene_ids", []),
+        warnings=job.get("warnings", []),
+        error_code=job.get("error_code"),
+        error_message=job.get("error_message"),
+        case_ids=job.get("case_ids", []),
+        links=job.get("links", {}),
+    )
+
+
+def _case_visible_to(actor: ActorContext, case: dict[str, Any]) -> bool:
+    if actor.role == UserRole.DEMO_VIEWER:
+        return case.get("origin") in {"synthetic_demo", "observed_public"}
+    return True
+
+
+# --- Health, Readiness, Public Config & Auth ---
+
+
+@router.get("/health", tags=["system"])
+def health() -> dict[str, str]:
+    return {
+        "status": "ok",
+        "service": "terrashield-api",
+        "version": "0.1.0",
+    }
+
+
+@router.get("/ready", tags=["system"])
+def ready(
+    request: Request,
+    settings: Settings = Depends(get_settings),
+) -> dict[str, Any]:
+    local_provider = _local_provider(request)
+    repo = _repo(request)
+    demo_manifest_ok = local_provider.manifest_path.exists()
+    db_ok = repo.db_path.exists()
+    rec_service = _rec_service(request)
+    return {
+        "status": "ready" if db_ok else "degraded",
+        "app_mode": settings.app_mode,
+        "database_ready": db_ok,
+        "demo_manifest_present": demo_manifest_ok,
+        "demo_sites_count": len(local_provider.sites),
+        "sources_loaded": len(rec_service.sources),
+        "rules_loaded": len(rec_service.rules),
+        "active_job_workers": _runner(request).active_count(),
+    }
+
+
+@router.get("/api/v1/config/public", tags=["system"])
+def public_config(
+    settings: Settings = Depends(get_settings),
+) -> dict[str, Any]:
+    defaults = settings.load_yaml("./configs/defaults.yaml")
+    return {
+        "app_name": defaults.get("app_name", "TerraShield"),
+        "tagline": defaults.get("tagline", "Detect Change. Verify Evidence. Guide Recovery."),
+        "app_mode": settings.app_mode,
+        "recommendation_mode": settings.recommendation_mode,
+        "llm_enabled": settings.llm_provider != "disabled",
+        "evidence_signing_enabled": settings.evidence_signing_enabled,
+        "demo_auth_enabled": settings.demo_auth_enabled and settings.app_mode == "offline_demo",
+        "limits": {
+            "max_aoi_km2": settings.max_aoi_km2,
+            "max_scenes_per_window": settings.max_scenes_per_window,
+            "max_window_days": settings.max_window_days,
+            "max_job_workers": settings.max_job_workers,
+            "max_upload_bytes": settings.max_upload_bytes,
+        },
+        "supported_analysis_types": defaults.get(
+            "supported_analysis_types", ["mine_candidate", "forest_disturbance"]
+        ),
+        "disclaimer": defaults.get("disclaimer", ""),
+        "ml_status": {
+            "active_model": "spectral-baseline-screen (baseline-v1)",
+            "is_trained_model": False,
+            "calibrated": False,
+        },
+    }
+
+
+@router.post("/api/v1/auth/demo-token", tags=["auth"])
+def create_demo_token(
+    payload: DemoTokenRequest,
+    settings: Settings = Depends(get_settings),
+) -> dict[str, Any]:
+    if not (settings.demo_auth_enabled and settings.app_mode == "offline_demo"):
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Demo token issuance is disabled outside offline_demo mode.",
+        )
+    token = issue_demo_token(payload.actor_id, payload.role, settings.auth_secret)
+    return {
+        "access_token": token,
+        "token_type": "bearer",
+        "actor_id": payload.actor_id,
+        "role": payload.role.value,
+        "is_demo_identity": True,
+        "warning": "Local demo token only; never represents official government authority.",
+    }
+
+
+# --- Sources & Demo Sites ---
+
+
+@router.get("/api/v1/sources", response_model=list[SourceRegistryRecord], tags=["sources"])
+def list_sources(request: Request) -> list[dict[str, Any]]:
+    return _rec_service(request).sources
+
+
+@router.get("/api/v1/demo/sites", response_model=list[DemoSiteInfo], tags=["demo"])
+def list_demo_sites(request: Request) -> list[dict[str, Any]]:
+    local_provider = _local_provider(request)
+    local_provider.reload()
+    out: list[dict[str, Any]] = []
+    for s in local_provider.sites:
+        out.append(
+            {
+                "site_id": s["site_id"],
+                "label": s["label"],
+                "region": s["region"],
+                "data_origin": s.get("data_origin", "synthetic_demo"),
+                "description": s["description"],
+                "bbox": s["bbox"],
+                "aoi_geojson": s["aoi_geojson"],
+                "recommended_before": s["recommended_before"],
+                "recommended_after": s["recommended_after"],
+                "monitoring_followup": s.get("monitoring_followup"),
+                "cached_scene_ids": s.get("cached_scene_ids", []),
+                "boundary_note": s.get(
+                    "boundary_note",
+                    "No verified concession boundary bundled; missing remains unknown.",
+                ),
+            }
+        )
+    return out
+
+
+# --- Scene Discovery & Analyses ---
+
+
+@router.post("/api/v1/scenes/search", response_model=dict[str, Any], tags=["scenes"])
+def search_scenes(
+    payload: SceneSearchRequest,
+    request: Request,
+    settings: Settings = Depends(get_settings),
+    actor: ActorContext = Depends(get_current_actor),
+) -> dict[str, Any]:
+    _ = actor
+    try:
+        validate_aoi_geojson(payload.aoi.model_dump(), max_area_km2=settings.max_aoi_km2)
+    except AOIValidationError as exc:
+        raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail=str(exc)) from exc
+
+    if (payload.before.end - payload.before.start).days > settings.max_window_days or (
+        payload.after.end - payload.after.start
+    ).days > settings.max_window_days:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            detail=f"Date window exceeds max_window_days ({settings.max_window_days}).",
+        )
+
+    provider: LocalManifestProvider | EarthSearchSTACProvider
+    if payload.provider == "local_demo":
+        provider = _local_provider(request)
+        provider.reload()
+    else:
+        provider = EarthSearchSTACProvider(
+            endpoint=settings.stac_endpoint,
+            collection=settings.stac_collection,
+            allowed_hosts=settings.allowed_stac_hosts,
+        )
+
+    try:
+        before_items = provider.search(
+            payload.aoi.model_dump(),
+            payload.before.start,
+            payload.before.end,
+            payload.max_cloud_percent,
+            min(payload.limit, settings.max_scenes_per_window),
+        )
+        after_items = provider.search(
+            payload.aoi.model_dump(),
+            payload.after.start,
+            payload.after.end,
+            payload.max_cloud_percent,
+            min(payload.limit, settings.max_scenes_per_window),
+        )
+    except RuntimeError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail=str(exc),
+        ) from exc
+
+    return {
+        "provider": payload.provider,
+        "before_scenes": [SceneDescriptor(**s).model_dump(mode="json") for s in before_items],
+        "after_scenes": [SceneDescriptor(**s).model_dump(mode="json") for s in after_items],
+    }
+
+
+@router.post(
+    "/api/v1/analyses",
+    response_model=AnalysisJobResponse,
+    status_code=status.HTTP_202_ACCEPTED,
+    tags=["analyses"],
+)
+def create_analysis(
+    payload: AnalysisRequest,
+    request: Request,
+    settings: Settings = Depends(get_settings),
+    actor: ActorContext = Depends(get_current_actor),
+) -> AnalysisJobResponse:
+    require_permission(actor, "create_analysis")
+    try:
+        validate_aoi_geojson(payload.aoi.model_dump(), max_area_km2=settings.max_aoi_km2)
+    except AOIValidationError as exc:
+        raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail=str(exc)) from exc
+
+    if (payload.before.end - payload.before.start).days > settings.max_window_days or (
+        payload.after.end - payload.after.start
+    ).days > settings.max_window_days:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            detail=f"Date window exceeds max_window_days ({settings.max_window_days}).",
+        )
+
+    job_id = f"job-{uuid.uuid4().hex[:10]}"
+    repo = _repo(request)
+    req_dict = payload.model_dump(mode="json")
+    job = repo.create_job(
+        {
+            "job_id": job_id,
+            "status": "queued",
+            "stage": "waiting",
+            "progress": 0.0,
+            "provider": payload.provider,
+            "data_origin": "unknown",
+            "request": req_dict,
+        },
+        actor_id=actor.actor_id,
+        actor_role=actor.role.value,
+    )
+
+    _runner(request).submit(
+        job_id,
+        run_analysis_job,
+        {
+            "job_id": job_id,
+            "req_dict": req_dict,
+            "settings": settings,
+            "repo": repo,
+            "local_provider": _local_provider(request),
+            "actor_id": actor.actor_id,
+            "actor_role": actor.role.value,
+        },
+    )
+    return _format_job_response(job)
+
+
+@router.get("/api/v1/analyses", response_model=list[AnalysisJobResponse], tags=["analyses"])
+def list_analyses(
+    request: Request,
+    limit: int = Query(default=25, ge=1, le=100),
+    actor: ActorContext = Depends(get_current_actor),
+) -> list[AnalysisJobResponse]:
+    _ = actor
+    jobs = _repo(request).list_jobs(limit=limit)
+    return [_format_job_response(j) for j in jobs]
+
+
+@router.get("/api/v1/analyses/{job_id}", response_model=AnalysisJobResponse, tags=["analyses"])
+def get_analysis(
+    job_id: str,
+    request: Request,
+    actor: ActorContext = Depends(get_current_actor),
+) -> AnalysisJobResponse:
+    _ = actor
+    job = _repo(request).get_job(job_id)
+    if not job:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Analysis job not found.")
+    return _format_job_response(job)
+
+
+@router.get("/api/v1/analyses/{job_id}/results", tags=["analyses"])
+def get_analysis_results(
+    job_id: str,
+    request: Request,
+    actor: ActorContext = Depends(get_current_actor),
+) -> dict[str, Any]:
+    _ = actor
+    repo = _repo(request)
+    job = repo.get_job(job_id)
+    if not job:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Analysis job not found.")
+    artifacts = repo.list_artifacts(job_id=job_id)
+    return {
+        "job": _format_job_response(job).model_dump(mode="json"),
+        "result_summary": job.get("result_summary", {}),
+        "case_ids": job.get("case_ids", []),
+        "artifacts": [ArtifactInfo(**a).model_dump(mode="json") for a in artifacts],
+    }
+
+
+# --- Cases, Context, Reviews, Field Observations ---
+
+
+@router.get("/api/v1/cases", tags=["cases"])
+def list_cases(
+    request: Request,
+    bbox: str | None = Query(default=None),
+    state: str | None = Query(default=None),
+    type: str | None = Query(default=None),
+    origin: str | None = Query(default=None),
+    search: str | None = Query(default=None),
+    limit: int = Query(default=50, ge=1, le=100),
+    cursor: int = Query(default=0, ge=0),
+    actor: ActorContext = Depends(get_current_actor),
+) -> dict[str, Any]:
+    parsed_bbox = _parse_bbox(bbox)
+    cases, total = _repo(request).list_cases(
+        state=state,
+        candidate_type=type,
+        origin=origin,
+        search=search,
+        limit=limit,
+        offset=cursor,
+    )
+    visible = [c for c in cases if _case_visible_to(actor, c)]
+    if parsed_bbox:
+        bb = box(*parsed_bbox)
+        filtered = []
+        for c in visible:
+            geom = c.get("geometry")
+            if geom and shape(geom).intersects(bb):
+                filtered.append(c)
+        visible = filtered
+    return {
+        "items": [CaseSummary(**c).model_dump(mode="json") for c in visible],
+        "total": total,
+        "cursor": cursor,
+        "next_cursor": (cursor + limit) if (cursor + limit) < total else None,
+    }
+
+
+@router.get("/api/v1/cases/{case_id}", response_model=CaseDetail, tags=["cases"])
+def get_case(
+    case_id: str,
+    request: Request,
+    actor: ActorContext = Depends(get_current_actor),
+) -> dict[str, Any]:
+    case = _repo(request).get_case(case_id)
+    if not case or not _case_visible_to(actor, case):
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Case not found.")
+    case["context_summary"] = build_impact_features(case)
+    return case
+
+
+@router.get("/api/v1/cases/{case_id}/context", tags=["cases"])
+def get_case_context(
+    case_id: str,
+    request: Request,
+    actor: ActorContext = Depends(get_current_actor),
+) -> dict[str, Any]:
+    case = _repo(request).get_case(case_id)
+    if not case or not _case_visible_to(actor, case):
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Case not found.")
+    return {
+        "case_id": case_id,
+        "case_revision": case["revision"],
+        "origin": case["origin"],
+        "features": build_impact_features(case),
+    }
+
+
+@router.post("/api/v1/cases/{case_id}/review", tags=["cases"])
+def review_case(
+    case_id: str,
+    payload: ReviewRequest,
+    request: Request,
+    actor: ActorContext = Depends(get_current_actor),
+) -> dict[str, Any]:
+    require_permission(actor, "review_case")
+    repo = _repo(request)
+    current = repo.get_case(case_id)
+    if not current:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Case not found.")
+    from app.domain.enums import ReviewState
+
+    if not validate_case_transition(ReviewState(current["review_state"]), payload.target_state):
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail=f"Invalid case review transition: {current['review_state']} -> {payload.target_state.value}.",
+        )
+    try:
+        updated_case, review_ev = repo.transition_case_review(
+            case_id,
+            expected_revision=payload.expected_revision,
+            target_state=payload.target_state.value,
+            actor_id=actor.actor_id,
+            actor_role=actor.role.value,
+            reason=payload.reason,
+            evidence_ids=payload.evidence_ids,
+            missing_evidence=payload.missing_evidence,
+        )
+    except RuntimeError as exc:
+        if str(exc).startswith("CONFLICT:"):
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail=f"Revision conflict: expected {payload.expected_revision}, current is {str(exc).split(':')[1]}.",
+            ) from exc
+        raise
+    return {
+        "case": CaseDetail(**updated_case).model_dump(mode="json"),
+        "review": ReviewEvent(**review_ev).model_dump(mode="json"),
+    }
+
+
+@router.get("/api/v1/cases/{case_id}/reviews", response_model=list[ReviewEvent], tags=["cases"])
+def list_case_reviews(
+    case_id: str,
+    request: Request,
+    actor: ActorContext = Depends(get_current_actor),
+) -> list[dict[str, Any]]:
+    case = _repo(request).get_case(case_id)
+    if not case or not _case_visible_to(actor, case):
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Case not found.")
+    return _repo(request).list_reviews(case_id)
+
+
+@router.get("/api/v1/cases/{case_id}/observations", response_model=list[FieldObservation], tags=["cases"])
+def list_observations(
+    case_id: str,
+    request: Request,
+    actor: ActorContext = Depends(get_current_actor),
+) -> list[dict[str, Any]]:
+    case = _repo(request).get_case(case_id)
+    if not case or not _case_visible_to(actor, case):
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Case not found.")
+    obs_list = _repo(request).list_field_observations(case_id)
+    if actor.role == UserRole.DEMO_VIEWER:
+        return [o for o in obs_list if o.get("access_scope") == "public_demo"]
+    return obs_list
+
+
+@router.post(
+    "/api/v1/cases/{case_id}/observations",
+    response_model=FieldObservation,
+    status_code=status.HTTP_201_CREATED,
+    tags=["cases"],
+)
+def add_observation(
+    case_id: str,
+    payload: FieldObservationCreate,
+    request: Request,
+    actor: ActorContext = Depends(get_current_actor),
+) -> dict[str, Any]:
+    require_permission(actor, "submit_field_observation")
+    repo = _repo(request)
+    if not repo.get_case(case_id):
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Case not found.")
+    obs_id = f"FOBS-{uuid.uuid4().hex[:10].upper()}"
+    return repo.add_field_observation(
+        {
+            "observation_id": obs_id,
+            "case_id": case_id,
+            "actor_id": actor.actor_id,
+            "actor_role": actor.role.value,
+            "observation_type": payload.observation_type,
+            "consent_confirmed": payload.consent_confirmed,
+            "access_scope": payload.access_scope,
+            "measurement_value": payload.measurement_value,
+            "unit": payload.unit,
+            "method": payload.method,
+            "notes": payload.notes,
+            "latitude": payload.latitude,
+            "longitude": payload.longitude,
+            "observed_at": (payload.observed_at or datetime.now(UTC)).isoformat().replace("+00:00", "Z"),
+        }
+    )
+
+
+# --- Evidence, Artifacts, Export & Verify ---
+
+
+@router.get("/api/v1/cases/{case_id}/evidence", tags=["evidence"])
+def get_case_evidence(
+    case_id: str,
+    request: Request,
+    actor: ActorContext = Depends(get_current_actor),
+) -> dict[str, Any]:
+    repo = _repo(request)
+    case = repo.get_case(case_id)
+    if not case or not _case_visible_to(actor, case):
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Case not found.")
+    artifacts = repo.list_artifacts(case_id=case_id)
+    bundles = repo.list_bundles(case_id=case_id)
+    return {
+        "case_id": case_id,
+        "case_revision": case["revision"],
+        "origin": case["origin"],
+        "artifacts": [ArtifactInfo(**a).model_dump(mode="json") for a in artifacts],
+        "bundles": [EvidenceBundleInfo(**b).model_dump(mode="json") for b in bundles],
+    }
+
+
+@router.post(
+    "/api/v1/cases/{case_id}/exports",
+    response_model=EvidenceBundleInfo,
+    status_code=status.HTTP_201_CREATED,
+    tags=["evidence"],
+)
+def export_case_bundle(
+    case_id: str,
+    request: Request,
+    settings: Settings = Depends(get_settings),
+    actor: ActorContext = Depends(get_current_actor),
+) -> dict[str, Any]:
+    require_permission(actor, "export_evidence")
+    try:
+        return export_case_evidence_bundle(
+            case_id=case_id,
+            settings=settings,
+            repo=_repo(request),
+            actor_id=actor.actor_id,
+            actor_role=actor.role.value,
+        )
+    except KeyError as exc:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Case not found.") from exc
+
+
+@router.get("/api/v1/artifacts/{artifact_id}/download", tags=["evidence"])
+def download_artifact(
+    artifact_id: str,
+    request: Request,
+    settings: Settings = Depends(get_settings),
+    actor: ActorContext = Depends(get_current_actor),
+) -> FileResponse:
+    repo = _repo(request)
+    art = repo.get_artifact(artifact_id)
+    if not art:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Artifact not found.")
+    if art.get("case_id"):
+        case = repo.get_case(art["case_id"])
+        if case and not _case_visible_to(actor, case):
+            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Artifact not found.")
+    target = Path(art["storage_path"]).resolve()
+    data_root = settings.resolve_path(settings.data_root)
+    export_root = settings.resolve_path(settings.runtime_export_dir)
+    if data_root not in target.parents and export_root not in target.parents:
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Artifact path denied.")
+    if not target.exists():
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Artifact file missing on disk.")
+    return FileResponse(
+        path=target,
+        media_type=art["mime_type"],
+        filename=art["filename"],
+    )
+
+
+@router.post(
+    "/api/v1/evidence/{bundle_id}/verify",
+    response_model=EvidenceVerificationResult,
+    tags=["evidence"],
+)
+def verify_bundle(
+    bundle_id: str,
+    request: Request,
+    actor: ActorContext = Depends(get_current_actor),
+) -> dict[str, Any]:
+    repo = _repo(request)
+    bundle = repo.get_bundle(bundle_id)
+    if not bundle:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Evidence bundle not found.")
+    art = repo.get_artifact(bundle["artifact_id"])
+    if not art:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Bundle archive artifact missing.")
+    result = verify_evidence_bundle(
+        zip_path=Path(art["storage_path"]),
+        expected_manifest_sha256=bundle["manifest_sha256"],
+    )
+    repo.update_bundle_verification(
+        bundle_id,
+        status=result["status"],
+        actor_id=actor.actor_id,
+        actor_role=actor.role.value,
+    )
+    return {
+        "bundle_id": bundle_id,
+        "verified": result["verified"],
+        "status": VerificationStatus(result["status"]),
+        "checked_files": result["checked_files"],
+        "mismatched_files": result["mismatched_files"],
+        "missing_files": result["missing_files"],
+        "unexpected_files": result["unexpected_files"],
+        "rejected_paths": result["rejected_paths"],
+        "signature_checked": result["signature_checked"],
+        "signature_valid": result["signature_valid"],
+        "manifest_sha256_computed": result["manifest_sha256_computed"],
+        "checked_at": result["checked_at"],
+    }
+
+
+# --- Recommendations ---
+
+
+@router.get("/api/v1/cases/{case_id}/recommendations", response_model=list[RecommendationSet], tags=["recommendations"])
+def list_recommendations(
+    case_id: str,
+    request: Request,
+    actor: ActorContext = Depends(get_current_actor),
+) -> list[dict[str, Any]]:
+    case = _repo(request).get_case(case_id)
+    if not case or not _case_visible_to(actor, case):
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Case not found.")
+    return _repo(request).list_recommendation_sets(case_id)
+
+
+@router.post(
+    "/api/v1/cases/{case_id}/recommendations",
+    response_model=RecommendationSet,
+    status_code=status.HTTP_201_CREATED,
+    tags=["recommendations"],
+)
+def generate_recommendations(
+    case_id: str,
+    request: Request,
+    payload: GenerateRecommendationsRequest | None = None,
+    actor: ActorContext = Depends(get_current_actor),
+) -> dict[str, Any]:
+    require_permission(actor, "generate_recommendations")
+    repo = _repo(request)
+    case = repo.get_case(case_id)
+    if not case:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Case not found.")
+    req = payload or GenerateRecommendationsRequest()
+    if req.expected_case_revision is not None and int(case["revision"]) != req.expected_case_revision:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail=f"Case revision conflict: expected {req.expected_case_revision}, current is {case['revision']}.",
+        )
+    context_features = build_impact_features(case)
+    field_obs = repo.list_field_observations(case_id)
+    rec_set = _rec_service(request).generate(
+        case=case,
+        context_features=context_features,
+        field_observations=field_obs,
+        include_hypothetical_scores=req.include_hypothetical_scores,
+        custom_criteria=req.custom_criteria,
+    )
+    return repo.save_recommendation_set(rec_set, actor_id=actor.actor_id, actor_role=actor.role.value)
+
+
+@router.post(
+    "/api/v1/recommendations/{recommendation_id}/review",
+    response_model=RecommendationItem,
+    tags=["recommendations"],
+)
+def review_recommendation(
+    recommendation_id: str,
+    payload: RecommendationReviewRequest,
+    request: Request,
+    actor: ActorContext = Depends(get_current_actor),
+) -> dict[str, Any]:
+    require_permission(actor, "approve_recommendation")
+    try:
+        return _repo(request).review_recommendation_item(
+            recommendation_id,
+            expected_revision=payload.expected_revision,
+            decision=payload.decision,
+            reason=payload.reason,
+            actor_id=actor.actor_id,
+            actor_role=actor.role.value,
+        )
+    except KeyError as exc:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Recommendation not found.") from exc
+    except RuntimeError as exc:
+        if str(exc).startswith("CONFLICT:"):
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail=f"Revision conflict: expected {payload.expected_revision}, current is {str(exc).split(':')[1]}.",
+            ) from exc
+        raise
+    except ValueError as exc:
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(exc)) from exc
+
+
+# --- Recovery Plans, Tasks & Monitoring ---
+
+
+@router.get("/api/v1/cases/{case_id}/plans", response_model=list[RecoveryPlan], tags=["recovery"])
+def list_case_plans(
+    case_id: str,
+    request: Request,
+    actor: ActorContext = Depends(get_current_actor),
+) -> list[dict[str, Any]]:
+    case = _repo(request).get_case(case_id)
+    if not case or not _case_visible_to(actor, case):
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Case not found.")
+    return _repo(request).list_plans(case_id=case_id)
+
+
+@router.post(
+    "/api/v1/cases/{case_id}/plans",
+    response_model=RecoveryPlan,
+    status_code=status.HTTP_201_CREATED,
+    tags=["recovery"],
+)
+def create_plan(
+    case_id: str,
+    payload: PlanCreateRequest,
+    request: Request,
+    actor: ActorContext = Depends(get_current_actor),
+) -> dict[str, Any]:
+    require_permission(actor, "create_draft_plan")
+    repo = _repo(request)
+    case = repo.get_case(case_id)
+    if not case:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Case not found.")
+    rec_sets = repo.list_recommendation_sets(case_id)
+    selected_recs: list[dict[str, Any]] = []
+    if rec_sets:
+        source_set = (
+            next((rs for rs in rec_sets if rs["rec_set_id"] == payload.rec_set_id), None)
+            if payload.rec_set_id
+            else rec_sets[0]
+        )
+        if source_set:
+            if payload.recommendation_ids:
+                wanted = set(payload.recommendation_ids)
+                selected_recs = [r for r in source_set.get("recommendations", []) if r["action_id"] in wanted]
+            else:
+                selected_recs = list(source_set.get("recommendations", []))
+    plan_dict, tasks, indicators = build_draft_plan_artifacts(
+        case=case,
+        selected_recommendations=selected_recs,
+        title=payload.title,
+        objectives=payload.objectives,
+        author_id=actor.actor_id,
+        author_role=actor.role.value,
+        next_review_date=payload.next_review_date,
+    )
+    if payload.rec_set_id:
+        plan_dict["rec_set_id"] = payload.rec_set_id
+    elif rec_sets:
+        plan_dict["rec_set_id"] = rec_sets[0]["rec_set_id"]
+    return repo.create_plan(plan_dict, tasks, indicators, actor_id=actor.actor_id, actor_role=actor.role.value)
+
+
+@router.get("/api/v1/plans", response_model=list[RecoveryPlan], tags=["recovery"])
+def list_all_plans(
+    request: Request,
+    actor: ActorContext = Depends(get_current_actor),
+) -> list[dict[str, Any]]:
+    _ = actor
+    return _repo(request).list_plans()
+
+
+@router.get("/api/v1/plans/{plan_id}", response_model=RecoveryPlan, tags=["recovery"])
+def get_plan(
+    plan_id: str,
+    request: Request,
+    actor: ActorContext = Depends(get_current_actor),
+) -> dict[str, Any]:
+    _ = actor
+    plan = _repo(request).get_plan(plan_id)
+    if not plan:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Plan not found.")
+    return plan
+
+
+@router.patch("/api/v1/plans/{plan_id}", response_model=RecoveryPlan, tags=["recovery"])
+def patch_plan(
+    plan_id: str,
+    payload: PlanPatchRequest,
+    request: Request,
+    actor: ActorContext = Depends(get_current_actor),
+) -> dict[str, Any]:
+    require_permission(actor, "create_draft_plan")
+    try:
+        return _repo(request).patch_plan(
+            plan_id,
+            expected_revision=payload.expected_revision,
+            updates=payload.model_dump(exclude={"expected_revision"}, exclude_none=True),
+            actor_id=actor.actor_id,
+            actor_role=actor.role.value,
+        )
+    except KeyError as exc:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Plan not found.") from exc
+    except RuntimeError as exc:
+        if str(exc).startswith("CONFLICT:"):
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail=f"Revision conflict: expected {payload.expected_revision}, current is {str(exc).split(':')[1]}.",
+            ) from exc
+        raise
+
+
+@router.post("/api/v1/plans/{plan_id}/review", response_model=RecoveryPlan, tags=["recovery"])
+def review_plan(
+    plan_id: str,
+    payload: PlanReviewRequest,
+    request: Request,
+    actor: ActorContext = Depends(get_current_actor),
+) -> dict[str, Any]:
+    require_permission(actor, "approve_plan")
+    try:
+        return _repo(request).review_plan(
+            plan_id,
+            expected_revision=payload.expected_revision,
+            decision=payload.decision,
+            reason=payload.reason,
+            prerequisites_verified=payload.prerequisites_verified,
+            actor_id=actor.actor_id,
+            actor_role=actor.role.value,
+        )
+    except KeyError as exc:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Plan not found.") from exc
+    except RuntimeError as exc:
+        if str(exc).startswith("CONFLICT:"):
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail=f"Revision conflict: expected {payload.expected_revision}, current is {str(exc).split(':')[1]}.",
+            ) from exc
+        raise
+    except ValueError as exc:
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(exc)) from exc
+
+
+@router.post("/api/v1/plans/{plan_id}/tasks", status_code=status.HTTP_201_CREATED, tags=["recovery"])
+def add_plan_task(
+    plan_id: str,
+    payload: TaskCreateRequest,
+    request: Request,
+    actor: ActorContext = Depends(get_current_actor),
+) -> dict[str, Any]:
+    require_permission(actor, "create_draft_plan")
+    try:
+        return _repo(request).add_task(
+            plan_id, payload.model_dump(), actor_id=actor.actor_id, actor_role=actor.role.value
+        )
+    except KeyError as exc:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Plan not found.") from exc
+
+
+@router.patch("/api/v1/tasks/{task_id}", tags=["recovery"])
+def patch_task(
+    task_id: str,
+    payload: TaskPatchRequest,
+    request: Request,
+    actor: ActorContext = Depends(get_current_actor),
+) -> dict[str, Any]:
+    repo = _repo(request)
+    task = repo.get_task(task_id)
+    if not task:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Task not found.")
+    if payload.target_status is not None:
+        current = TaskStatus(task["status"])
+        if payload.target_status != current and not validate_task_transition(current, payload.target_status):
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail=f"Invalid task transition: {current.value} -> {payload.target_status.value}.",
+            )
+        if payload.target_status in {TaskStatus.VERIFIED_COMPLETE, TaskStatus.APPROVED}:
+            if actor.role not in TASK_VERIFIER_ROLES:
+                raise HTTPException(
+                    status_code=status.HTTP_403_FORBIDDEN,
+                    detail="Only ecology specialists or admins can approve or verify task completion.",
+                )
+        elif payload.target_status in {TaskStatus.IN_PROGRESS, TaskStatus.SUBMITTED_FOR_VERIFICATION}:
+            if actor.role not in TASK_EXECUTOR_ROLES:
+                raise HTTPException(
+                    status_code=status.HTTP_403_FORBIDDEN,
+                    detail="Only field teams, land managers, or admins can update execution status.",
+                )
+    try:
+        return repo.update_task(
+            task_id,
+            expected_revision=payload.expected_revision,
+            target_status=payload.target_status.value if payload.target_status else None,
+            owner_name=payload.owner_name,
+            due_date=str(payload.due_date) if payload.due_date else None,
+            prerequisites_satisfied=payload.prerequisites_satisfied,
+            evidence_refs=payload.evidence_refs,
+            reason=payload.reason,
+            actor_id=actor.actor_id,
+            actor_role=actor.role.value,
+        )
+    except RuntimeError as exc:
+        if str(exc).startswith("CONFLICT:"):
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail=f"Revision conflict: expected {payload.expected_revision}, current is {str(exc).split(':')[1]}.",
+            ) from exc
+        raise
+
+
+@router.get("/api/v1/plans/{plan_id}/monitoring", tags=["monitoring"])
+def get_plan_monitoring(
+    plan_id: str,
+    request: Request,
+    actor: ActorContext = Depends(get_current_actor),
+) -> dict[str, Any]:
+    _ = actor
+    plan = _repo(request).get_plan(plan_id)
+    if not plan:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Plan not found.")
+    return {
+        "plan_id": plan["plan_id"],
+        "monitoring_status": plan["monitoring_status"],
+        "next_review_date": plan["next_review_date"],
+        "data_origin": plan["data_origin"],
+        "indicators": plan["indicators"],
+    }
+
+
+@router.post(
+    "/api/v1/plans/{plan_id}/monitoring/observations",
+    status_code=status.HTTP_201_CREATED,
+    tags=["monitoring"],
+)
+def add_monitoring_observation(
+    plan_id: str,
+    payload: MonitoringObservationCreate,
+    request: Request,
+    actor: ActorContext = Depends(get_current_actor),
+) -> dict[str, Any]:
+    require_permission(actor, "submit_monitoring_observation")
+    repo = _repo(request)
+    plan = repo.get_plan(plan_id)
+    if not plan:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Plan not found.")
+    indicator = next((i for i in plan["indicators"] if i["indicator_id"] == payload.indicator_id), None)
+    if not indicator:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Indicator not found in plan.")
+    comparability, recurrence_flagged, note = evaluate_monitoring_observation(
+        indicator,
+        unit=payload.unit,
+        method=payload.method,
+        value=payload.value,
+        valid_coverage_fraction=payload.valid_coverage_fraction,
+        data_origin=payload.data_origin.value,
+        ndvi_delta_vs_baseline=payload.ndvi_delta_vs_baseline,
+    )
+    obs = repo.add_monitoring_observation(
+        plan_id,
+        {
+            "indicator_id": payload.indicator_id,
+            "observed_at": payload.observed_at.isoformat().replace("+00:00", "Z"),
+            "value": payload.value,
+            "unit": payload.unit,
+            "method": payload.method,
+            "valid_coverage_fraction": payload.valid_coverage_fraction,
+            "source_ref": payload.source_ref,
+            "evidence_refs": payload.evidence_refs,
+            "comparability": comparability,
+            "data_origin": payload.data_origin.value,
+            "notes": f"{payload.notes} | {note}".strip(" |"),
+        },
+        recurrence_flagged=recurrence_flagged,
+        actor_id=actor.actor_id,
+        actor_role=actor.role.value,
+    )
+    return {"observation": obs, "recurrence_flagged": recurrence_flagged, "comparability_note": note}
+
+
+@router.post("/api/v1/plans/{plan_id}/monitoring/review", response_model=RecoveryPlan, tags=["monitoring"])
+def review_monitoring(
+    plan_id: str,
+    payload: MonitoringReviewRequest,
+    request: Request,
+    actor: ActorContext = Depends(get_current_actor),
+) -> dict[str, Any]:
+    require_permission(actor, "review_monitoring")
+    repo = _repo(request)
+    plan = repo.get_plan(plan_id)
+    if not plan:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Plan not found.")
+    current = MonitoringPlanStatus(plan["monitoring_status"])
+    if payload.target_status != current and not validate_monitoring_transition(current, payload.target_status):
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail=f"Invalid monitoring transition: {current.value} -> {payload.target_status.value}.",
+        )
+    try:
+        return repo.review_monitoring_plan(
+            plan_id,
+            target_status=payload.target_status.value,
+            reason=payload.reason,
+            criteria_verified=payload.criteria_verified,
+            actor_id=actor.actor_id,
+            actor_role=actor.role.value,
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(exc)) from exc
+
+
+# --- Audit Trail ---
+
+
+@router.get("/api/v1/cases/{case_id}/audit", tags=["audit"])
+def get_case_audit(
+    case_id: str,
+    request: Request,
+    actor: ActorContext = Depends(get_current_actor),
+) -> dict[str, Any]:
+    repo = _repo(request)
+    case = repo.get_case(case_id)
+    if not case or not _case_visible_to(actor, case):
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Case not found.")
+    all_events = repo.list_audit_events()
+    chain_valid, broken_idx = verify_audit_chain(all_events)
+    case_events = [e for e in all_events if e.get("entity_id") == case_id]
+    return {
+        "case_id": case_id,
+        "global_chain_valid": chain_valid,
+        "broken_at_index": broken_idx,
+        "events": [AuditEvent(**e).model_dump(mode="json") for e in case_events],
+    }

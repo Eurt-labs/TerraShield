@@ -338,6 +338,7 @@ class TerraShieldRepository:
         return conn
 
     def _init_db(self) -> None:
+        migrations_dir = Path(__file__).resolve().parents[2] / "migrations"
         with self._lock:
             conn = self._connect()
             try:
@@ -347,8 +348,26 @@ class TerraShieldRepository:
                     INSERT OR IGNORE INTO schema_migrations (version, description, applied_at)
                     VALUES (?, ?, ?)
                     """,
-                    ("001_initial_sqlite", "Initial TerraShield 2.0 modular monolith schema", utc_now_iso()),
+                    (
+                        "001_initial_sqlite",
+                        "Initial TerraShield 2.0 modular monolith schema",
+                        utc_now_iso(),
+                    ),
                 )
+                mig_002 = migrations_dir / "002_backend_security_sqlite.sql"
+                if mig_002.exists():
+                    conn.executescript(mig_002.read_text(encoding="utf-8"))
+                    conn.execute(
+                        """
+                        INSERT OR IGNORE INTO schema_migrations (version, description, applied_at)
+                        VALUES (?, ?, ?)
+                        """,
+                        (
+                            "002_backend_security_sqlite",
+                            "Idempotency keys, provenance indexes, and append-only audit triggers",
+                            utc_now_iso(),
+                        ),
+                    )
                 conn.commit()
             finally:
                 conn.close()
@@ -430,6 +449,192 @@ class TerraShieldRepository:
             ),
         )
         return event_id
+
+    def list_applied_migrations(self) -> list[dict[str, Any]]:
+        with self._tx() as conn:
+            rows = conn.execute(
+                "SELECT version, description, applied_at FROM schema_migrations ORDER BY version ASC"
+            ).fetchall()
+            return [dict(r) for r in rows]
+
+    # --- Idempotency Keys, AOIs, Scenes & Source Registry ---
+    def get_idempotent_job_id(self, idempotency_key: str, actor_id: str) -> str | None:
+        with self._tx() as conn:
+            row = conn.execute(
+                "SELECT job_id FROM idempotency_keys WHERE idempotency_key = ? AND actor_id = ?",
+                (idempotency_key, actor_id),
+            ).fetchone()
+            return str(row["job_id"]) if row else None
+
+    def record_idempotency_key(self, idempotency_key: str, actor_id: str, job_id: str) -> None:
+        with self._tx() as conn:
+            conn.execute(
+                """
+                INSERT OR IGNORE INTO idempotency_keys (idempotency_key, actor_id, job_id, created_at)
+                VALUES (?, ?, ?, ?)
+                """,
+                (idempotency_key, actor_id, job_id, utc_now_iso()),
+            )
+
+    def save_aoi(self, aoi: dict[str, Any]) -> None:
+        with self._tx() as conn:
+            conn.execute(
+                """
+                INSERT OR IGNORE INTO aois (
+                    aoi_id, label, geometry_wgs84_json, bbox_json, area_ha,
+                    data_origin, created_by, created_at
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+                """,
+                (
+                    aoi["aoi_id"],
+                    aoi["label"],
+                    json.dumps(aoi["geometry_wgs84"]),
+                    json.dumps(aoi["bbox"]),
+                    float(aoi["area_ha"]),
+                    aoi["data_origin"],
+                    aoi["created_by"],
+                    utc_now_iso(),
+                ),
+            )
+
+    def list_aois(self, limit: int = 50) -> list[dict[str, Any]]:
+        with self._tx() as conn:
+            rows = conn.execute(
+                "SELECT * FROM aois ORDER BY created_at DESC LIMIT ?", (limit,)
+            ).fetchall()
+            out = []
+            for r in rows:
+                d = dict(r)
+                d["geometry_wgs84"] = json.loads(d.pop("geometry_wgs84_json"))
+                d["bbox"] = json.loads(d.pop("bbox_json"))
+                out.append(d)
+            return out
+
+    def upsert_scene(self, scene: dict[str, Any]) -> None:
+        scene_pk = f"{scene.get('provider','unknown')}:{scene.get('collection','unknown')}:{scene['item_id']}"
+        # Strip expiring remote hrefs before persisting metadata
+        sanitized_assets: dict[str, Any] = {}
+        for band, meta in (scene.get("assets") or {}).items():
+            sanitized_assets[band] = {
+                k: v for k, v in meta.items() if k not in {"href", "resolved_path"}
+            }
+        with self._tx() as conn:
+            conn.execute(
+                """
+                INSERT INTO scenes (
+                    id, provider, collection, item_id, acquired_at, bbox_json, geometry_json,
+                    epsg, processing_level, cloud_cover_percent, native_resolution_json,
+                    assets_json, license, data_origin, cache_state, retrieved_at
+                ) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
+                ON CONFLICT(provider, collection, item_id) DO UPDATE SET
+                    cache_state = excluded.cache_state,
+                    retrieved_at = excluded.retrieved_at
+                """,
+                (
+                    scene_pk,
+                    str(scene.get("provider", "unknown")),
+                    str(scene.get("collection", "unknown")),
+                    str(scene["item_id"]),
+                    str(scene.get("acquired_at", "")),
+                    json.dumps(scene.get("bbox", [])),
+                    json.dumps(scene.get("geometry", {})),
+                    scene.get("epsg"),
+                    str(scene.get("processing_level", "L2A")),
+                    scene.get("cloud_cover_percent"),
+                    json.dumps(scene.get("native_resolution_m", {})),
+                    json.dumps(sanitized_assets),
+                    scene.get("license"),
+                    str(scene.get("data_origin", "unknown")),
+                    str(scene.get("cache_state", "remote_available")),
+                    scene.get("retrieved_at") or utc_now_iso(),
+                ),
+            )
+
+    def list_scenes(self, limit: int = 100) -> list[dict[str, Any]]:
+        with self._tx() as conn:
+            rows = conn.execute(
+                "SELECT * FROM scenes ORDER BY acquired_at DESC LIMIT ?", (limit,)
+            ).fetchall()
+            out = []
+            for r in rows:
+                d = dict(r)
+                d["bbox"] = json.loads(d.pop("bbox_json"))
+                d["geometry"] = json.loads(d.pop("geometry_json"))
+                d["native_resolution_m"] = json.loads(d.pop("native_resolution_json"))
+                d["assets"] = json.loads(d.pop("assets_json"))
+                out.append(d)
+            return out
+
+    def sync_source_registry(self, sources: list[dict[str, Any]]) -> None:
+        with self._tx() as conn:
+            for s in sources:
+                extra = {
+                    k: v
+                    for k, v in s.items()
+                    if k
+                    not in {
+                        "source_id", "type", "provider", "title", "url", "version",
+                        "checked_date", "scope", "jurisdiction", "license",
+                        "permitted_use", "redistribution", "attribution", "verification_status",
+                    }
+                }
+                conn.execute(
+                    """
+                    INSERT INTO source_registry (
+                        source_id, type, provider, title, url, version, checked_date,
+                        scope, jurisdiction, license, permitted_use, redistribution,
+                        attribution, verification_status, metadata_json
+                    ) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
+                    ON CONFLICT(source_id) DO UPDATE SET
+                        version = excluded.version,
+                        checked_date = excluded.checked_date,
+                        verification_status = excluded.verification_status,
+                        metadata_json = excluded.metadata_json
+                    """,
+                    (
+                        s["source_id"], s["type"], s["provider"], s["title"], s["url"],
+                        s["version"], s["checked_date"], s["scope"], s.get("jurisdiction"),
+                        s["license"], s["permitted_use"], s["redistribution"],
+                        s["attribution"], s["verification_status"], json.dumps(extra),
+                    ),
+                )
+
+    def cancel_job(self, job_id: str, actor_id: str, actor_role: str) -> dict[str, Any]:
+        now = utc_now_iso()
+        with self._tx() as conn:
+            row = conn.execute(
+                "SELECT * FROM analysis_jobs WHERE job_id = ?", (job_id,)
+            ).fetchone()
+            if not row:
+                raise KeyError("Analysis job not found")
+            prev = str(row["status"])
+            if prev in {"succeeded", "failed", "cancelled"}:
+                raise ValueError(f"Cannot cancel job in terminal status '{prev}'.")
+            conn.execute(
+                """
+                UPDATE analysis_jobs
+                SET status = 'cancelled', stage = 'cancelled_by_user',
+                    updated_at = ?, completed_at = ?
+                WHERE job_id = ?
+                """,
+                (now, now, job_id),
+            )
+            self._append_audit(
+                conn,
+                entity_type="analysis_job",
+                entity_id=job_id,
+                entity_version=2,
+                actor_id=actor_id,
+                actor_role=actor_role,
+                action="job_cancelled",
+                previous_state=prev,
+                new_state="cancelled",
+                reason="Requested via API cancel endpoint",
+                correlation_id=job_id,
+            )
+            return self._row_to_job(
+                conn.execute("SELECT * FROM analysis_jobs WHERE job_id = ?", (job_id,)).fetchone()
+            )
 
     def list_audit_events(self, entity_id: str | None = None) -> list[dict[str, Any]]:
         with self._tx() as conn:

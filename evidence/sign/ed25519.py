@@ -54,3 +54,16 @@ def verify_signature_bytes(
         return True
     except (InvalidSignature, ValueError, TypeError):
         return False
+
+
+def derive_public_key_pem(private_key_path: Path) -> bytes:
+    """Derive Ed25519 public key PEM bytes from a protected local private key."""
+    if not CRYPTO_AVAILABLE:
+        raise RuntimeError("cryptography package is not installed.")
+    priv = serialization.load_pem_private_key(private_key_path.read_bytes(), password=None)
+    if not isinstance(priv, Ed25519PrivateKey):
+        raise ValueError("Provided key file is not an Ed25519 private key.")
+    return priv.public_key().public_bytes(
+        encoding=serialization.Encoding.PEM,
+        format=serialization.PublicFormat.SubjectPublicKeyInfo,
+    )

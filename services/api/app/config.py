@@ -50,8 +50,31 @@ class Settings(BaseSettings):
 
     evidence_signing_enabled: bool = False
     evidence_signing_key_path: str = ""
+    evidence_public_key_path: str = ""
+
+    rate_limit_requests_per_minute: int = 180
+    rate_limit_enabled: bool = True
 
     allowed_origins: str = "http://localhost:5173,http://127.0.0.1:5173"
+
+    def validate_security_posture(self) -> None:
+        """Fail fast if insecure demo defaults are enabled outside offline_demo / dev."""
+        is_prod = self.app_env.lower() == "production" or self.app_mode.lower() != "offline_demo"
+        if not is_prod:
+            return
+        if self.demo_auth_enabled:
+            raise ValueError(
+                "SECURITY_MISCONFIGURATION: DEMO_AUTH_ENABLED must be false in non-demo/production mode."
+            )
+        if (
+            not self.auth_secret
+            or "change-me" in self.auth_secret.lower()
+            or len(self.auth_secret) < 32
+        ):
+            raise ValueError(
+                "SECURITY_MISCONFIGURATION: AUTH_SECRET must be a strong random value (>=32 chars) "
+                "in non-demo/production mode."
+            )
 
     def resolve_path(self, rel_or_abs: str) -> Path:
         p = Path(rel_or_abs)

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import subprocess
 import uuid
 from pathlib import Path
 from typing import Any
@@ -17,6 +18,19 @@ from evidence.manifest.builder import (
 from evidence.report.pdf import generate_summary_html, generate_summary_pdf
 from evidence.sign.ed25519 import sign_manifest_bytes
 from restoration.impact.features import build_impact_features
+
+
+def _safe_git_commit() -> str | None:
+    try:
+        out = subprocess.check_output(
+            ["git", "rev-parse", "--short", "HEAD"],
+            stderr=subprocess.DEVNULL,
+            text=True,
+            timeout=2,
+        ).strip()
+        return out or None
+    except Exception:  # noqa: BLE001
+        return None
 
 
 def export_case_evidence_bundle(
@@ -46,7 +60,6 @@ def export_case_evidence_bundle(
 
     payload_files: list[tuple[str, Path, str]] = []
 
-    # GeoJSON file (always include even if null geometry)
     existing_gj = next((a for a in artifacts if a["kind"] == "change_geojson"), None)
     if existing_gj and Path(existing_gj["storage_path"]).exists():
         gj_path = Path(existing_gj["storage_path"])
@@ -70,13 +83,13 @@ def export_case_evidence_bundle(
         gj_path.write_text(json.dumps(fc, indent=2), encoding="utf-8")
     payload_files.append(("change.geojson", gj_path, "application/geo+json"))
 
-    # Preview images if available
     preview_for_pdf: list[tuple[str, Path]] = []
     for kind, label, rel_name in [
         ("before_rgb", "Before (RGB stretched)", "previews/before_rgb.png"),
         ("after_rgb", "After (RGB stretched)", "previews/after_rgb.png"),
         ("delta_ndvi", "Delta NDVI", "previews/delta_ndvi.png"),
         ("change_mask_png", "Candidate Change Mask", "previews/change_mask.png"),
+        ("quality_mask_png", "Pixel Quality / Cloud Mask", "previews/quality_mask.png"),
     ]:
         art = next((a for a in artifacts if a["kind"] == kind), None)
         if art and Path(art["storage_path"]).exists():
@@ -85,14 +98,14 @@ def export_case_evidence_bundle(
             if kind in {"before_rgb", "after_rgb", "delta_ndvi"}:
                 preview_for_pdf.append((label, p))
 
-    # README
     readme_path = export_dir / "README.txt"
     readme_path.write_text(
         f"TerraShield 2.0 Evidence Bundle\n"
         f"Bundle ID: {bundle_id}\n"
         f"Case ID: {case_id} (revision {case['revision']})\n"
         f"Data Origin: {case['origin']}\n"
-        f"Review State: {case['review_state']}\n\n"
+        f"Review State: {case['review_state']}\n"
+        f"Persistence Status: {case.get('persistence_status', 'unknown')}\n\n"
         f"DISCLAIMER: This bundle documents land-cover change screening results and review\n"
         f"history for human decision support. It is NOT proof of illegality or environmental crime.\n"
         f"SHA-256 verification confirms byte integrity relative to manifest.json only.\n",
@@ -100,7 +113,6 @@ def export_case_evidence_bundle(
     )
     payload_files.append(("README.txt", readme_path, "text/plain"))
 
-    # HTML & PDF summaries
     html_path = generate_summary_html(
         case, context_features, recommendations, reviews, plan_summary, export_dir / "summary.html"
     )
@@ -136,6 +148,7 @@ def export_case_evidence_bundle(
         review_state=str(case["review_state"]),
         audit_event_ids=[e["event_id"] for e in audit_events],
         files=payload_files,
+        code_commit=_safe_git_commit(),
     )
 
     sig_meta = None

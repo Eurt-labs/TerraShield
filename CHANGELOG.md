@@ -30,6 +30,11 @@ https://github.com/Eurt-labs/TerraShield.git.
 - **Tests:** Expanded `tests/App.test.tsx` (2 tests) and added `tests/Workflows.test.tsx` (4 tests) plus
   `ResizeObserver`/WebGL stubs in `tests/setup.ts` (**6/6 passed**, `typecheck` exit `0`, `vite build` `6.12s`).
 
+### Handoff & Verification (2026-12-30)
+- Updated `docs/HANDOFF.md` for `v0.6.0-frontend` (`34da4e7` / `95c88b1`) and recorded fresh full-stack
+  verification: frontend `tsc --noEmit` exit `0`, Vitest `6/6 passed` (`6.09s`), `vite build` `8.86s`,
+  backend `ruff` passed, `pytest` `42 passed, 3 warnings in 13.69s`, and clean secret/restricted-data scan.
+
 ## [0.5.0-restoration] — 2026-12-30
 
 ### Added

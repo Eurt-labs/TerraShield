@@ -15,7 +15,8 @@
 | Check | Command | Result |
 |---|---|---|
 | Backend lint | `.venv\Scripts\ruff.exe check services geospatial ml restoration evidence scripts tests` | Passed (`All checks passed!`) |
-| Backend unit & API integration tests | `.venv\Scripts\pytest.exe -v` | **19 passed** in 2.57s (11 non-fatal warnings: Shapely `ops.transform` deprecation, Starlette `httpx`, intentional duplicate-ZIP test warning) |
+| Backend unit & API integration tests | `.venv\Scripts\pytest.exe -v` | **24 passed** in 6.52s (3 non-fatal warnings: Starlette `httpx`, 1 `shapely.ops.transform` in `pipeline.py`, intentional duplicate-ZIP test warning; **0 warnings inside `geospatial/`**) |
+| Live STAC discovery (`--dry-run`) | `.venv\Scripts\python.exe scripts/fetch_singrauli_demo.py --dry-run` | Blocked by sandbox network policy (`earth-search.aws.element84.com` not reachable inside sandbox); mocked STAC tests pass |
 | OpenAPI contract freshness | `scripts/export_openapi.py` + `git diff --exit-code docs/openapi.json` | Passed (32 paths / 37 HTTP operations, zero drift) |
 | Python lockfile check | `uv lock --check` | Passed (90 packages resolved) |
 | Frontend typecheck | `npm.cmd run typecheck` (in `apps/web`) | Passed (exit 0) |

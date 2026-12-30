@@ -3,6 +3,38 @@
 All notable changes to TerraShield 2.0 are recorded in this file and tracked via git history at
 https://github.com/Eurt-labs/TerraShield.git.
 
+## [0.2.0-geospatial] — 2026-12-30
+
+### Added
+- **STAC acquisition & caching (`geospatial/ingestion/`):** Added `fetch_window()` (clipped AOI
+  window read) to `SatelliteProvider`, `LocalManifestProvider`, and `EarthSearchSTACProvider`
+  (with `/vsicurl/` safe COG reads, `429`/transient retry classification avoiding wasted 4xx retries,
+  pagination cap, SSRF host/redirect checks, and `cache_clipped_scene()`). Added content-addressed
+  SHA-256 `DatasetCacheManager` (`cache.py`) and provenance/license `DatasetManager` (`dataset_manager.py`,
+  preventing historical mine footprints from being marked legal boundaries).
+- **Preprocessing, COG export & temporal persistence (`geospatial/preprocess/`, `geospatial/indices/`):**
+  Added windowed reads inside `build_epoch_composite()`, L1C/L2A mixing refusal
+  (`check_radiometric_compatibility`), GeoTIFF metadata scaling fallback
+  (`read_band_scaling_from_dataset`), nearest-neighbor `align_categorical_mask()`,
+  `write_geotiff_cog()`, `save_composite_bundle()`, `summarize_index_stats()`, `save_index_rasters()`,
+  and multi-epoch temporal persistence & seasonal checks (`geospatial/indices/temporal.py`).
+- **GIS overlays, vectorization & previews (`geospatial/vectorize/`, `geospatial/overlay/`, `geospatial/tiles/`):**
+  Added WGS84 geodesic cross-check, optional topology-preserving simplify, and
+  `extract_individual_polygons()` (hole counts, no double counting); added
+  `load_context_layer_geojson()` and `evaluate_receptor_overlays()` (preserving redistribution flags);
+  added `bsi`/`mndwi` colormaps, `render_quality_png()`, and `compute_image_overlay_bounds_wgs84()`.
+- **Offline fixtures & fetch tooling:** Expanded `scripts/seed_demo.py` (`manifest.json` schema `1.1`,
+  3 `synthetic_demo` sites / 8 scenes, ~55.2 KB total) adding `synth-forest-persistence-demo`
+  (3-epoch persistent vs transient clearing + synthetic watercourse + prior forest mask) and
+  `synth-hard-negative-demo` (high-MNDWI water, SCL=3 shadow, 96%-cloudy monsoon scene). Upgraded
+  `scripts/fetch_singrauli_demo.py` with `--download` COG clipping/caching and provenance registration.
+- **Tests:** Added `tests/test_geospatial_pipeline.py` (24 total pytest tests passing).
+
+### Fixed
+- Migrated all `shapely.ops.transform` calls inside `geospatial/` and `scripts/seed_demo.py` to
+  Shapely 2.x vectorized `shapely.transform` (`transform_geometry_crs`), cutting pytest warnings
+  from 11 to 3 (0 warnings inside `geospatial/`).
+
 ## [0.1.0-foundation] — 2026-12-30
 
 ### Inherited from remote baseline (`81024d5`)

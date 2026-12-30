@@ -1,14 +1,15 @@
 # TerraShield 2.0 — Engineering Handoff
 
 **Date:** 30 December 2026  
-**Role Completed:** Lead System Architect (Repository Foundation & Shared Contracts)  
+**Role Completed:** Geospatial & Remote-Sensing Engineer (following Lead System Architect foundation)  
 **Repository:** `https://github.com/Eurt-labs/TerraShield.git` (`main`)  
-**Baseline Inherited:** `81024d5` (`feat: scaffold TerraShield 2.0 core schemas, geospatial, restoration, evidence, and API services`)  
-**Foundation Commits Before This Handoff:** `6762b32`, `19edb62`, `83c5225`, `ce55b81`, `6dcd1a1`, `1fe3478`
+**Baseline Inherited:** `81024d5` (original scaffold) → `8fa88e0` (foundation handoff)  
 
 > **Mandatory Truthfulness Rule:** Everything bundled under `data/demo/` is **synthetic test data**
-> (`data_origin: "synthetic_demo"`). No real Sentinel-2 imagery has been downloaded or cached yet,
-> no neural network checkpoint is trained or bundled, and **no real-world Indian holdout accuracy
+> (`data_origin: "synthetic_demo"`). Live STAC HTTPS access (`earth-search.aws.element84.com`) is
+> blocked by this sandboxed coding environment's network policy, so no real Sentinel-2 imagery has
+> been downloaded yet (`scripts/fetch_singrauli_demo.py --download` is implemented and mocked/unit-tested).
+> No neural network checkpoint is trained or bundled, and **no real-world Indian holdout accuracy
 > metrics exist yet**.
 
 ---
@@ -102,8 +103,8 @@ See [`docs/evaluation.md`](evaluation.md) for the exact recorded run summary (up
 
 1. **Dev-only npm vulnerabilities (5 total):** `npm audit --omit=dev` is **0 vulnerabilities**, while full `npm audit` flags `vitest` / `@vitest/mocker` / `tinypool` (`<=2.1.1`) and `jsdom` -> `parse5` (fix requires breaking major bumps to `vitest@5.1.2` / `jsdom@31.3.0`). Upgrade deliberately with full frontend test verification rather than running `npm audit fix --force` blindly.
 2. **`recharts@2.15.4` deprecation warning:** Recharts v2 is deprecated in favor of v3; evaluate upgrading before building monitoring charts in `src/features/recovery/`.
-3. **Python deprecation warnings (non-fatal):** `shapely.ops.transform()` triggers Shapely 2.2 deprecation warnings (migrate to `shapely.transform()` / coordinate-sequence wrapper), and Starlette's `TestClient` emits a deprecation notice recommending `httpx2`.
-4. **No real cached satellite imagery yet:** `toy-grid-demo` is synthetic (`synthetic_demo`). `scripts/fetch_singrauli_demo.py` only performs STAC discovery metadata lookup — COG clipping/caching is not yet implemented.
+3. **Python deprecation warnings (non-fatal):** `geospatial/` is now **zero-warning** (migrated to Shapely 2.x `shapely.transform`); 1 remaining `shapely.ops.transform()` warning sits inside `services/api/app/services/pipeline.py:201`, and Starlette's `TestClient` emits a deprecation notice recommending `httpx2`.
+4. **No real cached satellite imagery yet:** All 3 sites in `data/demo/manifest.json` (`toy-grid-demo`, `synth-forest-persistence-demo`, `synth-hard-negative-demo`) are `synthetic_demo`. `scripts/fetch_singrauli_demo.py --download` now implements clipped COG caching and provenance manifest writing, but live network access to `earth-search.aws.element84.com` must be run outside the offline sandbox to cache genuine Singrauli Sentinel-2 L2A scenes.
 5. **No trained neural ML model or real holdout evaluation:** Active detector is `spectral-baseline-screen` (`is_trained_model: false`, `calibrated: false`). Real-world accuracy, precision, recall, F1, IoU, and FP/km² remain unevaluated (`null`).
 6. **Frontend scope still at shell level:** `apps/web/src/api/types.ts` currently covers overview/shell contracts only; MapLibre swipe map, Case Detail/Review panel, Evidence Export/Verify UI, Recommendations/MCDA table, Recovery Task board, and Recharts monitoring charts remain to be built inside `apps/web/src/features/`.
 7. **Deferred API endpoints & infra:** Dynamic tile endpoint (`GET /api/v1/tiles/{layer_id}/{z}/{x}/{y}`) and cooperative job cancellation (`POST /api/v1/analyses/{job_id}/cancel`) are not implemented yet. `docker-compose.yml` and `002_postgis_target.sql` are untested locally (Docker/PostgreSQL not installed).
@@ -116,7 +117,7 @@ See [`docs/evaluation.md`](evaluation.md) for the exact recorded run summary (up
 1. **Before writing code:** Read [`AGENTS.md`](../AGENTS.md), [`docs/TerraShield_Master_Coding_Agent_Prompt.md`](TerraShield_Master_Coding_Agent_Prompt.md), [`docs/implementation-roadmap.md`](implementation-roadmap.md), and this file.
 2. **Contract changes:** If modifying `services/api/app/domain/{enums,schemas}.py` or `routes.py`, regenerate `docs/openapi.json` (`uv run python scripts/export_openapi.py`), update `apps/web/src/api/types.ts`, update `docs/api-contract.md`, and re-run `tests/test_api_integration.py`.
 3. **Recommended parallel next tasks:**
-   - **Geospatial / Data agent:** Extend `scripts/fetch_singrauli_demo.py` to clip and cache a real public Singrauli Sentinel-2 L2A dry-season pair (plus hard-negative control) with license/date/checksum metadata in `data/manifests/`, and migrate `shapely.ops.transform` calls if clean.
+   - **Geospatial / Data follow-up:** Run `scripts/fetch_singrauli_demo.py --dry-run` and `--download` in an environment with outbound HTTPS access to cache a real public Singrauli Sentinel-2 L2A dry-season pair under `data/raw/cache/` (verifying actual `raster:bands` scale/offset and cloud cover), and register it in `data/manifests/` without committing restricted raw layers. Also wire `evaluate_receptor_overlays` and `evaluate_temporal_persistence` into `services/api/app/services/pipeline.py` when ready.
    - **Frontend agent:** Expand `apps/web/src/api/types.ts` and `client.ts` against `docs/openapi.json`, then implement MapLibre GL JS offline layer/swipe viewer (`features/map/`), case detail & review panel (`features/cases/`), recommendations & MCDA table (`features/recommendations/`), and recovery plan/Recharts monitoring timeline (`features/recovery/`). Evaluate Recharts v3 and Vitest/jsdom upgrades in a dedicated dependency PR.
    - **ML agent:** Download and verify terms for Jasansky et al. (2024) labels (Zenodo 14195737) before building a dataset loader and compact 6-band U-Net trainer with `ml/splits/spatial.py` (keeping an isolated Indian holdout).
    - **QA / Integration agent:** Run offline end-to-end verification (no network), add Playwright E2E coverage, confirm clean-clone setup, and update `CHANGELOG.md` + `docs/evaluation.md` + `docs/HANDOFF.md`.

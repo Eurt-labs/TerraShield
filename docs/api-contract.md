@@ -18,7 +18,7 @@ uv run python scripts/export_openapi.py
 - **Geometry:** EPSG:4326 GeoJSON (`[longitude, latitude]`); projected CRS always disclosed in
   `measurement_crs`.
 
-## Implemented Paths (32 total)
+## Implemented Paths (32 paths / 37 HTTP operations)
 
 | Group | Endpoints |
 |---|---|
@@ -30,6 +30,12 @@ uv run python scripts/export_openapi.py
 | Recommendations | `GET /api/v1/cases/{case_id}/recommendations`, `POST /api/v1/cases/{case_id}/recommendations`, `POST /api/v1/recommendations/{recommendation_id}/review` |
 | Plans & Tasks | `GET /api/v1/cases/{case_id}/plans`, `POST /api/v1/cases/{case_id}/plans`, `GET /api/v1/plans`, `GET /api/v1/plans/{plan_id}`, `PATCH /api/v1/plans/{plan_id}`, `POST /api/v1/plans/{plan_id}/review`, `POST /api/v1/plans/{plan_id}/tasks`, `PATCH /api/v1/tasks/{task_id}` |
 | Monitoring | `GET /api/v1/plans/{plan_id}/monitoring`, `POST /api/v1/plans/{plan_id}/monitoring/observations`, `POST /api/v1/plans/{plan_id}/monitoring/review` |
+
+### Frontend TypeScript Contract Note
+`apps/web/src/api/types.ts` currently covers the overview/shell contracts (`PublicConfig`,
+`SourceRegistryRecord`, `DemoSiteInfo`, `AnalysisJobResponse`, `CaseSummary`, `PaginatedCases`,
+`RecoveryPlanSummary`, `ErrorEnvelope`). Expand `types.ts` (or generate from `docs/openapi.json`)
+before building the Case Detail, Evidence, Recommendation, Task Board, and Monitoring screens.
 
 ## Deferred Optional Routes (P1)
 - `GET /api/v1/tiles/{layer_id}/{z}/{x}/{y}` (dynamic COG/TiTiler tile serving; P0 uses rendered RGBA PNG artifacts via `/api/v1/artifacts/{id}/download`).

@@ -231,9 +231,10 @@ def build_epoch_composite(
     bands_out: dict[str, np.ndarray] = {}
     for band in SPECTRAL_BANDS:
         stacked = np.stack(band_stacks[band], axis=0)
-        with np.errstate(all="ignore"):
-            med = np.nanmedian(stacked, axis=0)
-        bands_out[band] = np.where(epoch_valid, med, np.nan).astype(np.float32)
+        med = np.full((target.height, target.width), np.nan, dtype=np.float32)
+        if np.any(epoch_valid):
+            med[epoch_valid] = np.nanmedian(stacked[:, epoch_valid], axis=0).astype(np.float32)
+        bands_out[band] = med
 
     return EpochComposite(
         bands=bands_out,

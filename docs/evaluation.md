@@ -15,11 +15,13 @@
 | Check | Command | Result |
 |---|---|---|
 | Backend lint | `.venv\Scripts\ruff.exe check services geospatial ml restoration evidence scripts tests` | Passed (`All checks passed!`) |
-| Backend unit & API integration tests | `.venv\Scripts\pytest.exe -v` | **19 passed** in 2.94s (13 deprecation/zip/nanmedian warnings noted) |
+| Backend unit & API integration tests | `.venv\Scripts\pytest.exe -v` | **19 passed** in 2.57s (11 non-fatal warnings: Shapely `ops.transform` deprecation, Starlette `httpx`, intentional duplicate-ZIP test warning) |
+| OpenAPI contract freshness | `scripts/export_openapi.py` + `git diff --exit-code docs/openapi.json` | Passed (32 paths / 37 HTTP operations, zero drift) |
+| Python lockfile check | `uv lock --check` | Passed (90 packages resolved) |
 | Frontend typecheck | `npm.cmd run typecheck` (in `apps/web`) | Passed (exit 0) |
-| Frontend component tests | `npm.cmd test` (Vitest v3.2.7) | **1 passed** (1 test file) |
-| Frontend production build | `npm.cmd run build` (Vite v6.4.6) | Passed (`dist/` built in 782ms) |
-| OpenAPI contract export | `.venv\Scripts\python.exe scripts/export_openapi.py` | Exported 32 API paths to `docs/openapi.json` |
+| Frontend component tests | `npm.cmd test` (Vitest v3.2.7) | **1 passed** (1 test file, 76 ms) |
+| Frontend production build | `npm.cmd run build` (Vite v6.4.6) | Passed (`dist/` built in 643 ms) |
+| Frontend prod dependency audit | `npm.cmd audit --omit=dev` | **0 vulnerabilities** (`5` dev-only advisories documented in `docs/HANDOFF.md`) |
 | Docker Compose / PostGIS migration | N/A | **Not executed** (Docker/PostgreSQL not installed locally) |
 
 ## Planned Evaluation Protocol (Milestone 3–5)

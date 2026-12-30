@@ -44,3 +44,12 @@ https://github.com/Eurt-labs/TerraShield.git.
   `INSERT ... ON CONFLICT(case_id) DO UPDATE` to preserve SQLite foreign key references; enforced
   allowed starting statuses in `review_plan` and `review_recommendation_item`; added schema tables
   for `schema_migrations`, `users`, `aois`, `source_registry`, `scenes`, and missing indexes.
+- **`geospatial/preprocess/alignment.py`:** Guarded `np.nanmedian` over `epoch_valid` pixels only
+  to eliminate `All-NaN slice encountered` runtime warnings on cloud-masked regions.
+- **`services/api/app/services/exporter.py` & `pipeline.py`:** Auto-fixed unused import and import ordering via Ruff.
+
+### Handoff & Audit (2026-12-30)
+- Added [docs/HANDOFF.md](docs/HANDOFF.md) summarizing completed foundation functionality, full file
+  inventory, locked dependencies, security/secret scans, unresolved issues, and next-agent instructions.
+- Clarified API contract count (`32 paths / 37 HTTP operations`) and TypeScript contract coverage note
+  in `docs/api-contract.md` and `README.md`.

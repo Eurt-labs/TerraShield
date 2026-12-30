@@ -15,7 +15,7 @@
 
 | Area | Status | Notes |
 |---|---|---|
-| Modular monorepo & shared contracts | **Implemented** | Pydantic v2 + FastAPI OpenAPI 3.1 (`docs/openapi.json`) + TypeScript types |
+| Modular monorepo & shared contracts | **Implemented** | Pydantic v2 + FastAPI OpenAPI 3.1 (`32 paths / 37 operations` in `docs/openapi.json`) + TS overview types |
 | Persistence & migrations | **Implemented (SQLite)** | `services/api/app/repositories/db.py` + `migrations/001_initial_sqlite.sql`; `002_postgis_target.sql` is design reference (P1) |
 | Offline synthetic demo fixture | **Implemented** | Exact 4 × 20 m² = 0.16 ha grid, SCL cloud masking + dilation, synthetic permit overlay |
 | Spectral baseline & polygonization | **Implemented** | NDVI, NBR, NDMI, MNDWI, BSI + UTM area math (`spectral-baseline-screen`, **not** trained AI) |
@@ -80,6 +80,7 @@ official government approvals.
 
 ## Documentation Map
 - [Master Project Specification](docs/TerraShield_Master_Coding_Agent_Prompt.md)
+- [Agent Handoff](docs/HANDOFF.md)
 - [Architecture](docs/architecture.md)
 - [API Contract](docs/api-contract.md) & [OpenAPI JSON](docs/openapi.json)
 - [Database Schema](docs/database-schema.md)

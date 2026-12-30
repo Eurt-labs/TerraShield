@@ -35,6 +35,12 @@ https://github.com/Eurt-labs/TerraShield.git.
 - Completed [`docs/demo-script.md`](docs/demo-script.md), [`docs/deployment.md`](docs/deployment.md),
   [`docs/evaluation.md`](docs/evaluation.md) (Master Brief §16 P0 checklist), `ADR-008`, and `README.md`.
 
+### Handoff & Verification (2026-12-30)
+- Finalized `docs/HANDOFF.md` for `v1.0.0-qa-integration` (`7515101` / `2d35611`), added the `v1.0.0`
+  compatibility note in `docs/api-contract.md`, and recorded final verification (`ruff` passed, `pytest`
+  `44 passed, 2 warnings in 12.22s`, OpenAPI `35 paths / 40 ops` zero drift, `uv lock --check` `90` packages,
+  frontend `typecheck` exit `0`, Vitest `6/6 passed` in `3.84s`, `vite build` `4.30s`, secret scan empty).
+
 ## [0.6.0-frontend] — 2026-12-30
 
 ### Added

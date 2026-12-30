@@ -37,6 +37,11 @@ operations** in `docs/openapi.json` (including scene search, `/cancel`, case det
 field observations, evidence export/verify/`verify-upload`/audit, recommendations/`/compare`/review,
 recovery plans/tasks, and monitoring observations/`monitoring_summary`/review).
 
+### Final QA v1.0.0-qa-integration Compatibility Note
+OpenAPI version bumped to `1.0.0` (synced with `GET /health`), `GET /api/v1/config/public` now
+reports live `rec_service.mode` (`rules_plus_bm25`), and all `422` responses use
+`status.HTTP_422_UNPROCESSABLE_CONTENT` with **35 paths / 40 HTTP operations** unchanged.
+
 ### Geospatial v0.2.0 Compatibility Note
 All 32 paths / 37 HTTP operations remain unchanged with zero drift (`docs/openapi.json` matches
 FastAPI output). `GET /api/v1/demo/sites` now serves all 3 `synthetic_demo` sites from

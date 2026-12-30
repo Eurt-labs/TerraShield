@@ -35,6 +35,11 @@ https://github.com/Eurt-labs/TerraShield.git.
   Shapely 2.x vectorized `shapely.transform` (`transform_geometry_crs`), cutting pytest warnings
   from 11 to 3 (0 warnings inside `geospatial/`).
 
+### Handoff & Audit (2026-12-30)
+- Updated `README.md`, `docs/api-contract.md`, and `docs/HANDOFF.md` to reflect all 3 bundled
+  `synthetic_demo` sites, `fetch_window()`/COG caching, `24 passed / 3 warnings` test state,
+  zero OpenAPI drift, and exact geospatial file inventory.
+
 ## [0.1.0-foundation] — 2026-12-30
 
 ### Inherited from remote baseline (`81024d5`)

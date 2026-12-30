@@ -8,7 +8,8 @@
 > Satellite land-cover change candidates, boundary overlays, heuristic review priorities, and
 > draft restoration recommendations do **not** prove illegality, environmental crime, site
 > chemistry, or certified engineering designs. Human expert verification is mandatory.
-> The bundled offline fixture (`toy-grid-demo`) is **synthetic demonstration data** (`synthetic_demo`)
+> The bundled offline fixtures (`toy-grid-demo`, `synth-forest-persistence-demo`, and
+> `synth-hard-negative-demo`) are **synthetic demonstration data** (`synthetic_demo`)
 > — NOT real satellite imagery.
 
 ## P0 Capabilities vs. Planned Enhancements
@@ -17,9 +18,9 @@
 |---|---|---|
 | Modular monorepo & shared contracts | **Implemented** | Pydantic v2 + FastAPI OpenAPI 3.1 (`32 paths / 37 operations` in `docs/openapi.json`) + TS overview types |
 | Persistence & migrations | **Implemented (SQLite)** | `services/api/app/repositories/db.py` + `migrations/001_initial_sqlite.sql`; `002_postgis_target.sql` is design reference (P1) |
-| Offline synthetic demo fixture | **Implemented** | Exact 4 × 20 m² = 0.16 ha grid, SCL cloud masking + dilation, synthetic permit overlay |
-| Spectral baseline & polygonization | **Implemented** | NDVI, NBR, NDMI, MNDWI, BSI + UTM area math (`spectral-baseline-screen`, **not** trained AI) |
-| Earth Search STAC discovery | **Adapter implemented** | Live discovery only; remote COG download delegated to future script extension |
+| Offline synthetic demo fixtures | **Implemented** | 3 `synthetic_demo` sites / 8 scenes (~55.2 KB total): exact `0.16 ha` grid, 3-epoch forest persistence vs transient recovery + watercourse, and hard-negative water/shadow/cloudy scenes |
+| Spectral baseline & polygonization | **Implemented** | NDVI, NBR, NDMI, MNDWI, BSI + UTM/geodesic cross-check + temporal persistence + hole-preserving individual polygons (`spectral-baseline-screen`, **not** trained AI) |
+| Earth Search STAC & dataset cache | **Adapter & script ready** | `fetch_window()` `/vsicurl/` COG read, retry/SSRF guards, SHA-256 `DatasetCacheManager`, `DatasetManager`, and `scripts/fetch_singrauli_demo.py --download` (requires outbound HTTPS outside sandbox) |
 | Evidence bundle & tamper check | **Implemented** | Canonical JSON, SHA-256, ZIP traversal/duplicate guards, PDF/HTML report, CLI verifier |
 | Hash-chained audit log | **Implemented** | Append-only SHA-256 chained events verified via `/api/v1/cases/{id}/audit` |
 | Deterministic restoration engine | **Implemented** | Hard gates before rules, source registry, BM25 retrieval, MCDA ranking, draft plans, monitoring checks |

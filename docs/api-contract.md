@@ -37,6 +37,11 @@ uv run python scripts/export_openapi.py
 `RecoveryPlanSummary`, `ErrorEnvelope`). Expand `types.ts` (or generate from `docs/openapi.json`)
 before building the Case Detail, Evidence, Recommendation, Task Board, and Monitoring screens.
 
+### Geospatial v0.2.0 Compatibility Note
+All 32 paths / 37 HTTP operations remain unchanged with zero drift (`docs/openapi.json` matches
+FastAPI output). `GET /api/v1/demo/sites` now serves all 3 `synthetic_demo` sites from
+`data/demo/manifest.json` (`schema_version: "1.1"`).
+
 ## Deferred Optional Routes (P1)
 - `GET /api/v1/tiles/{layer_id}/{z}/{x}/{y}` (dynamic COG/TiTiler tile serving; P0 uses rendered RGBA PNG artifacts via `/api/v1/artifacts/{id}/download`).
 - `POST /api/v1/analyses/{job_id}/cancel` (not claimed until cooperative cancellation is wired).

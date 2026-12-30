@@ -3,8 +3,10 @@
 from __future__ import annotations
 
 import json
+import re
 import time
 from abc import ABC, abstractmethod
+from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import UTC, date, datetime
 from pathlib import Path
@@ -15,6 +17,7 @@ import rasterio
 from pyproj import CRS
 from pystac_client import Client
 from pystac_client.exceptions import APIError
+from pystac_client.stac_api_io import StacApiIO
 from rasterio.warp import Resampling
 from shapely.geometry import shape
 
@@ -415,7 +418,7 @@ class EarthSearchSTACProvider(SatelliteProvider):
         self._items_cache: dict[str, dict[str, Any]] = {}
 
     def _open_and_search(self, bbox: list[float], date_range: str, max_cloud: float, limit: int):
-        catalog = Client.open(self.endpoint)
+        catalog = Client.open(self.endpoint, stac_io=StacApiIO(timeout=self.timeout_s, max_retries=0))
         search = catalog.search(
             collections=[self.collection],
             bbox=bbox,
@@ -439,7 +442,7 @@ class EarthSearchSTACProvider(SatelliteProvider):
         max_cloud_percent: float = 20.0,
         limit: int = 5,
     ) -> list[dict[str, Any]]:
-        _, _, bbox = validate_aoi_geojson(aoi_geojson, max_area_km2=500.0)
+        aoi, _, bbox = validate_aoi_geojson(aoi_geojson, max_area_km2=500.0)
         date_range = f"{start.isoformat()}T00:00:00Z/{end.isoformat()}T23:59:59Z"
 
         last_err: Exception | None = None
@@ -459,10 +462,13 @@ class EarthSearchSTACProvider(SatelliteProvider):
             raise RuntimeError(f"STAC search failed: {last_err}") from last_err
 
         now_iso = datetime.now(UTC).isoformat().replace("+00:00", "Z")
-        results: list[dict[str, Any]] = []
+        by_acquisition: dict[tuple[str, str], dict[str, Any]] = {}
         for item in items:
             raw_dict = item.to_dict()
             props = raw_dict.get("properties", {})
+            geometry = raw_dict.get("geometry")
+            if not geometry or shape(geometry).intersection(aoi).area <= 0:
+                continue
             assets_out: dict[str, dict[str, Any]] = {}
             native_res: dict[str, int] = {}
             for band, (asset_key, default_res) in CANONICAL_BAND_MAP.items():
@@ -487,6 +493,8 @@ class EarthSearchSTACProvider(SatelliteProvider):
                     "media_type": asset.get("type", "image/tiff; application=geotiff"),
                 }
                 native_res[band] = default_res
+            if assets_out.keys() != CANONICAL_BAND_MAP.keys():
+                continue
 
             desc = {
                 "provider": "earth_search_stac",
@@ -494,7 +502,7 @@ class EarthSearchSTACProvider(SatelliteProvider):
                 "item_id": raw_dict["id"],
                 "acquired_at": props.get("datetime"),
                 "bbox": raw_dict.get("bbox", bbox),
-                "geometry": raw_dict.get("geometry"),
+                "geometry": geometry,
                 "epsg": props.get("proj:epsg"),
                 "cloud_cover_percent": props.get("eo:cloud_cover"),
                 "processing_baseline": props.get("s2:processing_baseline"),
@@ -510,10 +518,16 @@ class EarthSearchSTACProvider(SatelliteProvider):
                     "Do not persist expiring signed URLs as identity.",
                 ],
             }
-            self._items_cache[desc["item_id"]] = desc
-            results.append(desc)
+            tile = props.get("grid:code")
+            datatake = props.get("s2:datatake_id")
+            key = (tile, datatake.rsplit("_N", 1)[0]) if tile and datatake else ("item", desc["item_id"])
+            previous = by_acquisition.get(key)
+            if previous is None or str(desc["processing_baseline"] or "") > str(previous["processing_baseline"] or ""):
+                by_acquisition[key] = desc
 
+        results = list(by_acquisition.values())
         results.sort(key=lambda s: (s.get("cloud_cover_percent") or 0.0, s.get("acquired_at", "")))
+        self._items_cache.update((scene["item_id"], scene) for scene in results)
         return results
 
     def resolve_assets(
@@ -539,6 +553,7 @@ class EarthSearchSTACProvider(SatelliteProvider):
         *,
         target_crs: CRS | None = None,
         resolution_m: float = 20.0,
+        cancelled: Callable[[], bool] | None = None,
     ) -> WindowReadResult:
         from geospatial.preprocess.alignment import build_target_grid
 
@@ -558,6 +573,8 @@ class EarthSearchSTACProvider(SatelliteProvider):
         scaling_used: dict[str, dict[str, float | None]] = {}
 
         for band in required_bands:
+            if cancelled and cancelled():
+                raise InterruptedError("Satellite read cancelled.")
             meta = assets[band]
             arr, ok, used = _read_clipped_band_to_grid(
                 meta["href"],
@@ -598,6 +615,7 @@ class EarthSearchSTACProvider(SatelliteProvider):
         target_crs: CRS | None = None,
         resolution_m: float = 20.0,
         pipeline_version: str = "baseline-v1",
+        cancelled: Callable[[], bool] | None = None,
     ) -> dict[str, Any]:
         """Clip remote Sentinel-2 L2A bands to AOI and store checksummed GeoTIFFs in local cache."""
         from geospatial.preprocess.alignment import write_geotiff_cog
@@ -605,6 +623,8 @@ class EarthSearchSTACProvider(SatelliteProvider):
         desc = self._items_cache.get(scene_id)
         if not desc:
             raise KeyError(f"Scene {scene_id} must be searched before caching.")
+        if not re.fullmatch(r"[A-Za-z0-9_-]+", scene_id):
+            raise ValueError("Invalid Sentinel-2 scene identifier.")
         if any(desc["assets"][band].get("boa_offset_applied") for band in required_bands):
             pipeline_version += "-boa-precorrected"
         cache_key = compute_cache_key(
@@ -626,6 +646,7 @@ class EarthSearchSTACProvider(SatelliteProvider):
             required_bands,
             target_crs=target_crs,
             resolution_m=resolution_m,
+            cancelled=cancelled,
         )
         entry_dir = cache_manager.entry_dir(cache_key)
         entry_dir.mkdir(parents=True, exist_ok=True)

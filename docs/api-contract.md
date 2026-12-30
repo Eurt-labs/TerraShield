@@ -55,6 +55,18 @@ FastAPI output). `GET /api/v1/config/public` continues to report `is_trained_mod
 ## Deferred Optional Routes (P1)
 - `GET /api/v1/tiles/{layer_id}/{z}/{x}/{y}` (dynamic COG/TiTiler tile serving; P0 uses rendered RGBA PNG artifacts + `overlay_bounds_wgs84` via `/api/v1/artifacts/{id}/download`).
 
+## Online Sentinel-2 analysis
+
+`POST /api/v1/analyses` with `provider: "earth_search_stac"` discovers scenes and processes
+clipped Sentinel-2 L2A bands through the same spectral pipeline as cached inputs. The before
+and after windows must be ordered and disjoint. The configured scene count, date window and
+area limits apply. Live grids are limited to 2.5 million cells and 50 km per side in UTM.
+The job reports separate scene discovery, satellite window reading and compositing stages.
+Use `GET /api/v1/analyses/{job_id}/results` for acquired scene IDs and UTC dates
+(`source_acquisitions`), coverage, overlay bounds and preview artifacts. An
+`insufficient_coverage` result provides imagery for inspection and produces zero candidates.
+Permit boundaries and historical forest context remain unavailable for newly drawn areas.
+
 ### Backend & Security v0.4.0 Update
 Added `POST /api/v1/analyses/{job_id}/cancel`, `POST /api/v1/evidence/verify-upload`, optional
 `Idempotency-Key` header on `POST /api/v1/analyses`, and `receptor_overlays` + `persistence`

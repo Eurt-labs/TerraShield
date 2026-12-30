@@ -32,6 +32,21 @@ for human review. Site permissions and independent accuracy measurements are una
 Contains modified Copernicus Sentinel data 2019 and 2026. The [data card](docs/data-card.md)
 records acquisition, scaling and quality details. Both clips work offline.
 
+## Analyze a new study area
+
+1. As Analyst, open **Investigate** and select **Draw on the map**. Pan and zoom, or
+   enter longitude and latitude and click **Center map**.
+2. Click at least three corners and select **Finish outline**.
+3. Enter the before and after date ranges. Use the same start and end date to search one
+   day. The before range must end before the after range begins.
+4. Use **Inspect Scene Availability** to check acquisitions and tile cloud cover, then
+   click **Run Analysis Job**. **View imagery** opens the georeferenced layers, swipe
+   comparison, actual acquisition dates, and valid coverage even when a run creates zero cases.
+
+Drawing tiles and Sentinel-2 acquisition require internet access. Earth Search supplies the
+imagery, and OpenStreetMap supplies the drawing basemap. The app screens public Sentinel-2
+surface reflectance using the existing spectral baseline. See [analysis limits](docs/api-contract.md).
+
 ## P0 Capabilities vs. Planned Enhancements
 
 | Area | Status | Notes |
@@ -41,7 +56,7 @@ records acquisition, scaling and quality details. Both clips work offline.
 | Backend security & bounded jobs | **Implemented** | Startup posture check, sliding-window rate limit (`429`), BOLA scoping, `Idempotency-Key`, cooperative `/cancel`, safe JSON logging, `attachment`/`nosniff` downloads |
 | Offline synthetic demo fixtures | **Implemented** | 3 `synthetic_demo` sites / 8 scenes (~55.2 KB total): exact `0.16 ha` grid, 3-epoch forest persistence vs transient recovery + watercourse, and hard-negative water/shadow/cloudy scenes |
 | Spectral baseline & polygonization | **Implemented** | NDVI, NBR, NDMI, MNDWI, BSI + water exclusion (`MNDWI <= 0.10` on both mine & forest screens) + UTM/geodesic cross-check + temporal persistence + hole-preserving polygons (`spectral-baseline-screen`, **not** trained AI) |
-| Earth Search STAC & dataset cache | **Adapter & script ready** | `fetch_window()` `/vsicurl/` COG read, retry/SSRF guards, SHA-256 `DatasetCacheManager`, `DatasetManager`, and `scripts/fetch_singrauli_demo.py --download` (requires outbound HTTPS outside sandbox) |
+| Earth Search STAC & dataset cache | **Implemented** | Online scene discovery, clipped COG reads, temporary analysis staging, and a local offline Singrauli cache |
 | Evidence bundle & tamper check | **Implemented** | Canonical JSON, SHA-256, ZIP traversal/duplicate guards, optional Ed25519 sign/verify, `POST /api/v1/evidence/verify-upload`, PDF/HTML report, CLI verifier |
 | Hash-chained audit log | **Implemented** | Append-only SHA-256 chained events verified via `/api/v1/cases/{id}/audit` |
 | Deterministic restoration engine & optional RAG | **Implemented** | `rules-v1.1` (11 rules, 7 hard gates before rules/MCDA/RAG), source registry, BM25 knowledge index, tie-aware MCDA + `/compare` what-if, gated draft plans, semantic/seasonal monitoring checks; `LLM_PROVIDER=disabled` default |

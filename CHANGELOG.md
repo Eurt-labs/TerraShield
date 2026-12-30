@@ -7,6 +7,9 @@ https://github.com/Eurt-labs/TerraShield.git.
 
 ### Added
 
+- Draw a study area on the map, choose date ranges, and run online Sentinel-2 analysis.
+  Completed jobs retain imagery, actual acquisitions and coverage even when no case is created.
+
 - Repeatable browser acceptance test for Singrauli from analysis through monitoring recurrence
   and case reopening, with an isolated database and labeled synthetic follow-up.
 

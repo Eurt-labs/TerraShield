@@ -12,6 +12,8 @@ from app.main import create_app
 from fastapi.testclient import TestClient
 from PIL import Image
 
+from geospatial.ingestion.providers import EarthSearchSTACProvider, LocalManifestProvider
+
 ROOT = Path(__file__).resolve().parents[1]
 
 
@@ -33,6 +35,60 @@ def api_client(tmp_path: Path):
     app.dependency_overrides[get_settings] = lambda: cfg
     with TestClient(app) as client:
         yield client
+
+
+def test_live_provider_runs_screening_and_keeps_previews_without_cases(api_client, monkeypatch):
+    # Feed deterministic fixture pixels through the live-provider clipping path, without HTTP.
+    local = LocalManifestProvider(ROOT / "data/demo/manifest.json")
+    site = local.get_site("toy-grid-demo")
+    assert site is not None
+    source = local.get_scene(site["cached_scene_ids"][0])
+    assert source is not None
+
+    def search(provider, aoi, start, end, cloud, limit):
+        scene_id = f"MOCK-{start.isoformat()}"
+        scene = {**source, "item_id": scene_id, "acquired_at": f"{start}T05:00:00Z",
+                 "provider": "earth_search_stac", "data_origin": "observed_public"}
+        provider._items_cache[scene_id] = scene
+        return [scene]
+
+    def fetch(provider, scene_id, aoi, bands, *, target_crs, resolution_m, cancelled):
+        assert cancelled is not None and not cancelled()
+        return local.fetch_window(
+            source["item_id"], aoi, bands, target_crs=target_crs, resolution_m=resolution_m,
+        )
+
+    monkeypatch.setattr(EarthSearchSTACProvider, "search", search)
+    monkeypatch.setattr(EarthSearchSTACProvider, "fetch_window", fetch)
+    headers = {"X-Demo-Role": "analyst"}
+    payload = {
+        "aoi": site["aoi_geojson"], "before": site["recommended_before"],
+        "after": site["recommended_after"], "provider": "earth_search_stac",
+        "analysis_types": ["mine_candidate"],
+    }
+    assert api_client.post(
+        "/api/v1/analyses", headers=headers, json={**payload, "after": payload["before"]},
+    ).status_code == 422
+    response = api_client.post("/api/v1/analyses", headers=headers, json=payload)
+    assert response.status_code == 202
+    job = response.json()
+    deadline = time.monotonic() + 10
+    while time.monotonic() < deadline:
+        job = api_client.get(job["links"]["status"], headers=headers).json()
+        if job["status"] not in {"queued", "running"}:
+            break
+        time.sleep(0.1)
+    assert job["stage"] == "completed", job
+    assert job["data_origin"] == "observed_public"
+    assert job["case_ids"] == []
+    viewer = {"X-Demo-Role": "demo_viewer"}
+    result = api_client.get(job["links"]["results"], headers=viewer).json()
+    assert {s["epoch"] for s in result["result_summary"]["source_acquisitions"]} == {"before", "after"}
+    for kind in ("before_rgb", "after_rgb", "quality_mask_png"):
+        artifact = next(a for a in result["artifacts"] if a["kind"] == kind)
+        download = api_client.get(artifact["download_url"], headers=viewer)
+        assert download.status_code == 200
+        assert download.content.startswith(b"\x89PNG\r\n\x1a\n")
 
 
 def test_singrauli_offline_analysis_matches_overview(api_client: TestClient):

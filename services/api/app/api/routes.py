@@ -191,6 +191,22 @@ def _case_visible_to(actor: ActorContext, case: dict[str, Any]) -> bool:
     return _origin_visible_to(actor, case.get("origin"))
 
 
+def _validate_live_input(payload: AnalysisRequest | SceneSearchRequest, bbox: list[float]) -> None:
+    if payload.provider != "earth_search_stac":
+        return
+    if payload.before.end >= payload.after.start:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+            detail="The before window must end before the after window begins.",
+        )
+    west, south, east, north = bbox
+    if south < -80 or north > 84 or east - west > 180:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+            detail="Draw a study area between 80°S and 84°N on one side of the antimeridian.",
+        )
+
+
 def _resolve_verification_public_key(settings: Settings) -> bytes | None:
     if settings.evidence_public_key_path:
         pub_p = settings.resolve_path(settings.evidence_public_key_path)
@@ -335,9 +351,10 @@ def search_scenes(
 ) -> dict[str, Any]:
     _tag_actor(request, actor)
     try:
-        validate_aoi_geojson(payload.aoi.model_dump(), max_area_km2=settings.max_aoi_km2)
+        _, _, bbox = validate_aoi_geojson(payload.aoi.model_dump(), max_area_km2=settings.max_aoi_km2)
     except AOIValidationError as exc:
         raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_CONTENT, detail=str(exc)) from exc
+    _validate_live_input(payload, bbox)
 
     if (payload.before.end - payload.before.start).days > settings.max_window_days or (
         payload.after.end - payload.after.start
@@ -402,9 +419,10 @@ def create_analysis(
     _tag_actor(request, actor)
     require_permission(actor, "create_analysis")
     try:
-        validate_aoi_geojson(payload.aoi.model_dump(), max_area_km2=settings.max_aoi_km2)
+        _, _, bbox = validate_aoi_geojson(payload.aoi.model_dump(), max_area_km2=settings.max_aoi_km2)
     except AOIValidationError as exc:
         raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_CONTENT, detail=str(exc)) from exc
+    _validate_live_input(payload, bbox)
 
     if (payload.before.end - payload.before.start).days > settings.max_window_days or (
         payload.after.end - payload.after.start

@@ -2,6 +2,7 @@ import { type FormEvent, useEffect, useState } from "react";
 import { ApiError, terrashieldApi } from "../../api/client";
 import type {
   AnalysisJobResponse,
+  AnalysisResultsResponse,
   DemoSiteInfo,
   GeoJSONPolygon,
   PublicConfig,
@@ -9,6 +10,9 @@ import type {
   UserRole,
 } from "../../api/types";
 import { OriginBadge, ResponsiveTable, StatusPill } from "../../components/StatusPrimitives";
+import { BeforeAfterSwipe } from "../map/BeforeAfterSwipe";
+import { TerraMap } from "../map/TerraMap";
+import { AreaDrawingMap } from "./AreaDrawingMap";
 
 export function AnalysesPanel({
   initialSiteId,
@@ -32,7 +36,8 @@ export function AnalysesPanel({
   onError: (msg: string) => void;
 }) {
   const [selectedSiteId, setSelectedSiteId] = useState(initialSiteId);
-  const [useCustomAoi, setUseCustomAoi] = useState(false);
+  const [areaMode, setAreaMode] = useState<"cached" | "draw" | "import">("cached");
+  const [drawnArea, setDrawnArea] = useState<GeoJSONPolygon | null>(null);
   const [customGeoJson, setCustomGeoJson] = useState("");
   const [siteLabel, setSiteLabel] = useState(sites[0]?.label ?? "");
   const [provider, setProvider] = useState<"local_demo" | "earth_search_stac">("local_demo");
@@ -52,17 +57,18 @@ export function AnalysesPanel({
   const [submitting, setSubmitting] = useState(false);
   const [activeJobId, setActiveJobId] = useState<string | null>(null);
   const [activeJob, setActiveJob] = useState<AnalysisJobResponse | null>(null);
+  const [results, setResults] = useState<AnalysisResultsResponse | null>(null);
 
   const selectedSite = sites.find((s) => s.site_id === selectedSiteId) ?? sites[0] ?? null;
 
   useEffect(() => {
-    if (!selectedSite || useCustomAoi) return;
+    if (!selectedSite || areaMode !== "cached") return;
     setSiteLabel(selectedSite.label);
     setBeforeStart(selectedSite.recommended_before.start);
     setBeforeEnd(selectedSite.recommended_before.end);
     setAfterStart(selectedSite.recommended_after.start);
     setAfterEnd(selectedSite.recommended_after.end);
-  }, [selectedSite, useCustomAoi]);
+  }, [selectedSite, areaMode]);
 
   // Poll active queued/running job truthfully until terminal state
   useEffect(() => {
@@ -96,8 +102,12 @@ export function AnalysesPanel({
   }, [activeJobId, role, onRefresh, onNotify]);
 
   function resolveAoi(): GeoJSONPolygon | null {
-    if (!useCustomAoi) {
+    if (areaMode === "cached") {
       return selectedSite?.aoi_geojson ?? null;
+    }
+    if (areaMode === "draw") {
+      if (!drawnArea) onError("Finish drawing the study area before running an analysis.");
+      return drawnArea;
     }
     try {
       const parsed = JSON.parse(customGeoJson) as GeoJSONPolygon & { geometry?: GeoJSONPolygon };
@@ -155,6 +165,7 @@ export function AnalysesPanel({
       return;
     }
     setSubmitting(true);
+    setResults(null);
     try {
       const job = await terrashieldApi.createAnalysis(
         {
@@ -190,6 +201,32 @@ export function AnalysesPanel({
     }
   }
 
+  function chooseAreaMode(mode: typeof areaMode) {
+    setAreaMode(mode);
+    setProvider(mode === "cached" ? "local_demo" : "earth_search_stac");
+    setScenes(null);
+    setDrawnArea(null);
+    setRunForest(mode === "cached" && selectedSite?.site_id !== "singrauli-s2");
+    if (mode !== "cached") setSiteLabel("");
+  }
+
+  async function showResults(jobId: string) {
+    try {
+      setResults(await terrashieldApi.getAnalysisResults(jobId, role));
+    } catch (err) {
+      onError(err instanceof Error ? err.message : "Could not load analysis results.");
+    }
+  }
+
+  const acquisitions = (results?.result_summary.source_acquisitions ?? []) as {
+    epoch: "before" | "after"; item_id: string; acquired_at: string;
+  }[];
+  function acquisitionWindow(epoch: "before" | "after") {
+    const days = acquisitions.filter((source) => source.epoch === epoch)
+      .map((source) => source.acquired_at.slice(0, 10)).sort();
+    return { start: days[0] ?? "unavailable", end: days.at(-1) ?? "unavailable" };
+  }
+
   async function handleCancel(jobId: string) {
     try {
       const updated = await terrashieldApi.cancelAnalysis(jobId, role);
@@ -205,7 +242,7 @@ export function AnalysesPanel({
     if (!file) return;
     const reader = new FileReader();
     reader.onload = () => {
-      setUseCustomAoi(true);
+      chooseAreaMode("import");
       setCustomGeoJson(String(reader.result ?? ""));
     };
     reader.readAsText(file);
@@ -216,9 +253,8 @@ export function AnalysesPanel({
       <div>
         <h1 className="page-title">New Analysis &amp; Scene Discovery</h1>
         <p className="page-subtitle">
-          Select cached Sentinel-2 imagery, a synthetic fixture, or import an EPSG:4326 GeoJSON
-          polygon. Active detector is <span className="mono">spectral-baseline-screen (baseline-v1)</span>{" "}
-          (transparent threshold baseline — NOT a trained neural AI model).
+          Draw a study area for Sentinel-2 analysis, import a GeoJSON polygon, or use a cached site.
+          The spectral baseline screens for change candidates.
         </p>
       </div>
 
@@ -234,8 +270,8 @@ export function AnalysesPanel({
               <input
                 type="radio"
                 name="aoi-mode"
-                checked={!useCustomAoi}
-                onChange={() => setUseCustomAoi(false)}
+                checked={areaMode === "cached"}
+                onChange={() => chooseAreaMode("cached")}
               />
               Use a cached study area
             </label>
@@ -243,19 +279,29 @@ export function AnalysesPanel({
               <input
                 type="radio"
                 name="aoi-mode"
-                checked={useCustomAoi}
-                onChange={() => setUseCustomAoi(true)}
+                checked={areaMode === "draw"}
+                onChange={() => chooseAreaMode("draw")}
+              />
+              Draw on the map
+            </label>
+            <label className="field-inline">
+              <input
+                type="radio"
+                name="aoi-mode"
+                checked={areaMode === "import"}
+                onChange={() => chooseAreaMode("import")}
               />
               Paste or import GeoJSON Polygon (EPSG:4326)
             </label>
           </fieldset>
 
-          {!useCustomAoi ? (
+          {areaMode === "draw" && <AreaDrawingMap onAreaChange={setDrawnArea} />}
+          {areaMode === "cached" && (
             <div className="field">
               <label htmlFor="demo-site-select">Cached study area</label>
               <select
                 id="demo-site-select"
-                value={selectedSiteId}
+              value={selectedSite?.site_id ?? ""}
                 onChange={(e) => {
                   setSelectedSiteId(e.target.value);
                   setRunForest(e.target.value !== "singrauli-s2");
@@ -275,7 +321,8 @@ export function AnalysesPanel({
                 </div>
               )}
             </div>
-          ) : (
+          )}
+          {areaMode === "import" && (
             <div className="stack">
               <div className="field">
                 <label htmlFor="geojson-file">Import GeoJSON file</label>
@@ -318,7 +365,7 @@ export function AnalysesPanel({
                 onChange={(e) => setProvider(e.target.value as "local_demo" | "earth_search_stac")}
               >
                 <option value="local_demo">Cached imagery and fixtures (offline)</option>
-                <option value="earth_search_stac">earth_search_stac (live STAC discovery only)</option>
+                <option value="earth_search_stac">Sentinel-2 via Earth Search (online)</option>
               </select>
             </div>
           </div>
@@ -440,6 +487,11 @@ export function AnalysesPanel({
                 </ul>
               )}
               <div className="inline-actions">
+                {activeJob.status === "succeeded" && (
+                  <button type="button" className="btn btn--secondary" onClick={() => void showResults(activeJob.job_id)}>
+                    View imagery
+                  </button>
+                )}
                 {["queued", "running"].includes(activeJob.status) && role !== "demo_viewer" && (
                   <button
                     type="button"
@@ -461,6 +513,47 @@ export function AnalysesPanel({
                 ))}
               </div>
             </div>
+          )}
+
+          {results && (
+            <section className="stack card" aria-label="Analysis imagery">
+              <h2 className="section-heading">Imagery for {results.job.job_id}</h2>
+              {typeof results.result_summary.valid_coverage_fraction === "number" && (
+                <p>Valid coverage across both windows: {(results.result_summary.valid_coverage_fraction * 100).toFixed(2)}%</p>
+              )}
+              {results.job.stage === "insufficient_coverage" && (
+                <p>Cloud-free overlap was too low for change screening. Try a different date window.</p>
+              )}
+              <ul className="field-hint">
+                {acquisitions.map((source) => (
+                  <li key={`${source.epoch}-${source.item_id}`}>
+                    {source.epoch === "before" ? "Before" : "After"} · {source.acquired_at} · {source.item_id}
+                  </li>
+                ))}
+              </ul>
+              {results.artifacts.some((artifact) => artifact.kind === "before_rgb") ? (
+                <>
+                  <TerraMap
+                    title="Georeferenced analysis layers"
+                    origin={results.job.data_origin}
+                    role={role}
+                    artifacts={results.artifacts.filter((artifact) => results.case_ids.length <= 1 || artifact.kind !== "change_mask_png")}
+                    overlayBoundsWgs84={results.result_summary.overlay_bounds_wgs84}
+                    resolutionLabel={typeof results.result_summary.resolution_m === "number"
+                      ? `${results.result_summary.resolution_m} m grid`
+                      : "Analysis grid"}
+                    dateCaption={results.job.data_origin === "observed_public" ? "Contains modified Copernicus Sentinel data" : undefined}
+                  />
+                  <BeforeAfterSwipe
+                    artifacts={results.artifacts.filter((artifact) => results.case_ids.length <= 1 || artifact.kind !== "change_mask_png")}
+                    beforeWindow={acquisitionWindow("before")}
+                    afterWindow={acquisitionWindow("after")}
+                    origin={results.job.data_origin}
+                    role={role}
+                  />
+                </>
+              ) : <p>This run has no saved imagery. Run a new analysis to create previews.</p>}
+            </section>
           )}
 
           {scenes && (
@@ -536,6 +629,11 @@ export function AnalysesPanel({
                               {cid}
                             </button>
                           ))}
+                          {j.status === "succeeded" && (
+                            <button type="button" className="btn-link" onClick={() => void showResults(j.job_id)}>
+                              View imagery
+                            </button>
+                          )}
                           {["queued", "running"].includes(j.status) && role !== "demo_viewer" && (
                             <button
                               type="button"

@@ -7,9 +7,11 @@ import threading
 import uuid
 from datetime import UTC, datetime
 from pathlib import Path
+from tempfile import TemporaryDirectory
 from typing import Any
 
 import numpy as np
+import rasterio
 from pyproj import CRS, Transformer
 from rasterio.features import rasterize
 
@@ -23,6 +25,7 @@ from geospatial.indices.spectral import (
     compute_valid_coverage_fraction,
 )
 from geospatial.indices.temporal import check_same_season_compatibility
+from geospatial.ingestion.cache import DatasetCacheManager
 from geospatial.ingestion.providers import (
     EarthSearchSTACProvider,
     LocalManifestProvider,
@@ -101,6 +104,7 @@ def run_analysis_job(
     max_cloud = float(opts.get("max_scene_cloud_percent", 20.0))
     invalid_scl = frozenset(quality_cfg.get("invalid_scl_classes", [0, 1, 3, 8, 9, 10, 11]))
     min_cov = float(quality_cfg.get("min_valid_coverage_fraction", 0.50))
+    remote_stage: str | None = None
 
     try:
         if _check_cancelled(job_id, repo, cancel_event):
@@ -134,12 +138,18 @@ def run_analysis_job(
             )
 
         repo.update_job(job_id, stage="discovering_scenes", progress=0.15)
+        remote = isinstance(provider, EarthSearchSTACProvider)
+        if remote:
+            remote_stage = "stac_unavailable"
         before_scenes = provider.search(
             req_dict["aoi"], before_start, before_end, max_cloud, settings.max_scenes_per_window
         )
+        if _check_cancelled(job_id, repo, cancel_event):
+            return repo.get_job(job_id) or {}
         after_scenes = provider.search(
             req_dict["aoi"], after_start, after_end, max_cloud, settings.max_scenes_per_window
         )
+        remote_stage = None
         if not before_scenes or not after_scenes:
             msg = (
                 f"No matching scenes found (before={len(before_scenes)}, after={len(after_scenes)}). "
@@ -160,31 +170,14 @@ def run_analysis_job(
         for sc in before_scenes + after_scenes:
             repo.upsert_scene(sc)
 
-        if provider_name != "local_demo":
-            scene_ids = [s["item_id"] for s in before_scenes + after_scenes]
-            repo.update_job(
-                job_id,
-                status="succeeded",
-                stage="stac_discovery_only",
-                progress=1.0,
-                data_origin="observed_public",
-                source_scene_ids=scene_ids,
-                warnings=warnings
-                + [
-                    "Earth Search STAC discovery succeeded live. Full remote COG window download "
-                    "is delegated to scripts/fetch_singrauli_demo.py to keep API jobs bounded."
-                ],
-                result_summary={"before_scenes": before_scenes, "after_scenes": after_scenes},
-                completed=True,
-            )
-            return repo.get_job(job_id) or {}
-
         if _check_cancelled(job_id, repo, cancel_event):
             return repo.get_job(job_id) or {}
 
         # Match local site metadata (boundary overlay, optional prior forest mask, context, follow-up)
-        matched_site = local_provider.get_site(site_override_id) if site_override_id else None
-        if matched_site is None:
+        matched_site = None
+        if not remote:
+            matched_site = local_provider.get_site(site_override_id) if site_override_id else None
+        if not remote and matched_site is None:
             for s in local_provider.sites:
                 if before_scenes[0]["item_id"] in s.get("cached_scene_ids", []):
                     matched_site = s
@@ -212,43 +205,86 @@ def run_analysis_job(
         )
 
         req_bands = list(SPECTRAL_BANDS) + ["SCL"]
-        before_assets = [
-            (s["item_id"], local_provider.resolve_assets(s["item_id"], req_bands))
-            for s in before_scenes
+        source_scene_ids = [s["item_id"] for s in before_scenes + after_scenes]
+        source_acquisitions = [
+            {"epoch": epoch, "item_id": scene["item_id"], "acquired_at": scene["acquired_at"]}
+            for epoch, scenes in (("before", before_scenes), ("after", after_scenes))
+            for scene in scenes
         ]
-        after_assets = [
-            (s["item_id"], local_provider.resolve_assets(s["item_id"], req_bands))
-            for s in after_scenes
-        ]
-
-        repo.update_job(
-            job_id,
-            stage="aligning_and_compositing",
-            progress=0.35,
-            data_origin=origin,
-            source_scene_ids=[s["item_id"] for s in before_scenes + after_scenes],
-        )
-        epsg = before_scenes[0].get("epsg")
+        epsg = None if remote else before_scenes[0].get("epsg")
         target_crs = CRS.from_epsg(int(epsg)) if epsg else infer_utm_crs(aoi_geom)
         grid = build_target_grid(aoi_geom, target_crs=target_crs, resolution_m=target_res)
+        if remote and (
+            grid.width * grid.height > 2_500_000
+            or max(grid.width, grid.height) * target_res > 50_000
+        ):
+            repo.update_job(
+                job_id, status="failed", stage="area_too_large", error_code="GRID_TOO_LARGE",
+                error_message="Draw a more compact area or choose a coarser target grid.", completed=True,
+            )
+            return repo.get_job(job_id) or {}
         overlay_bounds = compute_image_overlay_bounds_wgs84(grid)
+        composite_options = {
+            "invalid_scl_classes": invalid_scl,
+            "cloud_dilation_pixels": dilation,
+            "valid_min": float(quality_cfg.get("valid_reflectance_min", -0.05)),
+            "valid_max": float(quality_cfg.get("valid_reflectance_max", 1.5)),
+        }
+        after_scl_preview = None
+        if isinstance(provider, EarthSearchSTACProvider):
+            repo.update_job(
+                job_id, stage="reading_satellite_windows", progress=0.23,
+                data_origin=origin, source_scene_ids=source_scene_ids,
+            )
+            remote_stage = "imagery_unavailable"
+            # Keep clipped reflectance scoped to this job. Concurrent jobs never write the same files.
+            with TemporaryDirectory(prefix="terrashield-sentinel-") as scratch:
+                cache = DatasetCacheManager(Path(scratch))
+                assets_by_scene = {}
+                unique_scene_ids = list(dict.fromkeys(source_scene_ids))
+                for index, scene_id in enumerate(unique_scene_ids):
+                    if _check_cancelled(job_id, repo, cancel_event):
+                        return repo.get_job(job_id) or {}
+                    clip = provider.cache_clipped_scene(
+                        scene_id, req_dict["aoi"], req_bands, cache,
+                        target_crs=grid.crs, resolution_m=target_res,
+                        cancelled=lambda: _check_cancelled(job_id, repo, cancel_event),
+                    )
+                    assets_by_scene[scene_id] = cache.resolve_cached_assets(clip["cache_key"])
+                    repo.update_job(
+                        job_id, progress=0.23 + 0.20 * (index + 1) / len(unique_scene_ids)
+                    )
+                remote_stage = None
+                repo.update_job(job_id, stage="aligning_and_compositing", progress=0.44)
+                before_comp = build_epoch_composite(
+                    [(s["item_id"], assets_by_scene[s["item_id"]]) for s in before_scenes],
+                    grid, **composite_options,
+                )
+                after_comp = build_epoch_composite(
+                    [(s["item_id"], assets_by_scene[s["item_id"]]) for s in after_scenes],
+                    grid, **composite_options,
+                )
+                if len(after_scenes) == 1:
+                    with rasterio.open(assets_by_scene[after_scenes[0]["item_id"]]["SCL"]["resolved_path"]) as scl:
+                        after_scl_preview = scl.read(1)
+        else:
+            repo.update_job(
+                job_id, stage="aligning_and_compositing", progress=0.35,
+                data_origin=origin, source_scene_ids=source_scene_ids,
+            )
+            before_comp = build_epoch_composite(
+                [(s["item_id"], provider.resolve_assets(s["item_id"], req_bands)) for s in before_scenes],
+                grid, **composite_options,
+            )
+            after_comp = build_epoch_composite(
+                [(s["item_id"], provider.resolve_assets(s["item_id"], req_bands)) for s in after_scenes],
+                grid, **composite_options,
+            )
+            after_scl_preview = local_provider.fetch_window(
+                after_scenes[0]["item_id"], req_dict["aoi"], ["SCL"],
+                target_crs=grid.crs, resolution_m=target_res,
+            ).scl
 
-        before_comp = build_epoch_composite(
-            before_assets,
-            grid,
-            invalid_scl_classes=invalid_scl,
-            cloud_dilation_pixels=dilation,
-            valid_min=float(quality_cfg.get("valid_reflectance_min", -0.05)),
-            valid_max=float(quality_cfg.get("valid_reflectance_max", 1.5)),
-        )
-        after_comp = build_epoch_composite(
-            after_assets,
-            grid,
-            invalid_scl_classes=invalid_scl,
-            cloud_dilation_pixels=dilation,
-            valid_min=float(quality_cfg.get("valid_reflectance_min", -0.05)),
-            valid_max=float(quality_cfg.get("valid_reflectance_max", 1.5)),
-        )
         verify_grid_alignment(before_comp.grid, after_comp.grid)
 
         # Optional follow-up matched-season epoch for temporal persistence verification
@@ -303,44 +339,18 @@ def run_analysis_job(
         deltas, both_valid = compute_index_deltas(idx_before, idx_after)
         valid_coverage = compute_valid_coverage_fraction(both_valid, aoi_mask=aoi_mask)
 
-        if valid_coverage < min_cov:
+        insufficient = valid_coverage < min_cov
+        if insufficient:
             warnings.append(
                 f"INSUFFICIENT_COVERAGE: valid both-epochs coverage {valid_coverage * 100:.1f}% "
                 f"is below configured demo threshold {min_cov * 100:.0f}%. Do not interpret missing "
                 "pixels as no change."
             )
-            repo.update_job(
-                job_id,
-                status="succeeded",
-                stage="insufficient_coverage",
-                progress=1.0,
-                warnings=warnings,
-                result_summary={
-                    "valid_coverage_fraction": round(valid_coverage, 4),
-                    "aoi_area_km2": round(area_km2, 3),
-                    "overlay_bounds_wgs84": overlay_bounds,
-                    "candidates_created": 0,
-                    "note": "Insufficient cloud-free valid pixel coverage for reliable change screening.",
-                },
-                completed=True,
-            )
-            return repo.get_job(job_id) or {}
 
         out_dir = settings.resolve_path(settings.data_root) / "runtime" / "jobs" / job_id
         out_dir.mkdir(parents=True, exist_ok=True)
 
         # Render shared preview layers + pixel quality mask PNG
-        after_scl_preview = None
-        if after_assets and "SCL" in after_assets[0][1]:
-            win_res = local_provider.fetch_window(
-                after_scenes[0]["item_id"],
-                req_dict["aoi"],
-                ["SCL"],
-                target_crs=grid.crs,
-                resolution_m=target_res,
-            )
-            after_scl_preview = win_res.scl
-
         shared_pngs: list[tuple[str, str, Path]] = [
             (
                 "before_rgb",
@@ -477,10 +487,8 @@ def run_analysis_job(
             or (matched_site or {}).get("label")
             or f"AOI ({bbox[0]:.3f}, {bbox[1]:.3f})"
         )
-        source_scene_ids = [s["item_id"] for s in before_scenes + after_scenes]
-
         case_ids: list[str] = []
-        for atype in requested_types:
+        for atype in ([] if insufficient else requested_types):
             if atype == "mine_candidate":
                 inf_res = ml_pipeline.run_mine_screening(
                     before_bands=before_comp.bands,
@@ -611,27 +619,6 @@ def run_analysis_job(
             }
             repo.upsert_case(case_obj, actor_id=actor_id, actor_role=actor_role)
 
-            for kind, fname, path in shared_pngs:
-                digest, size = sha256_file(path)
-                repo.save_artifact(
-                    {
-                        "artifact_id": f"ART-{uuid.uuid4().hex[:10].upper()}",
-                        "kind": kind,
-                        "case_id": case_id,
-                        "job_id": job_id,
-                        "filename": fname,
-                        "storage_path": str(path),
-                        "mime_type": "image/png",
-                        "bytes_size": size,
-                        "sha256": digest,
-                        "crs": "EPSG:4326",
-                        "resolution_m": target_res,
-                        "data_origin": "derived",
-                        "source_refs": source_scene_ids,
-                        "license": "Copernicus Sentinel data (display-stretched preview)",
-                    }
-                )
-
             mask_path = out_dir / f"{case_id}_mask.png"
             render_mask_png(cm, mask_path, color_rgba=mask_color)
             m_sha, m_size = sha256_file(mask_path)
@@ -693,10 +680,33 @@ def run_analysis_job(
             )
             case_ids.append(case_id)
 
+        for case_id in case_ids or [None]:
+            for kind, fname, path in shared_pngs:
+                digest, size = sha256_file(path)
+                repo.save_artifact(
+                    {
+                        "artifact_id": f"ART-{uuid.uuid4().hex[:10].upper()}",
+                        "kind": kind,
+                        "case_id": case_id,
+                        "job_id": job_id,
+                        "filename": fname,
+                        "storage_path": str(path),
+                        "mime_type": "image/png",
+                        "bytes_size": size,
+                        "sha256": digest,
+                        "crs": "EPSG:4326",
+                        "resolution_m": target_res,
+                        "data_origin": "derived" if case_id else origin,
+                        "source_refs": source_scene_ids,
+                        "license": "Copernicus Sentinel data (display-stretched preview)"
+                        if origin == "observed_public" else None,
+                    }
+                )
+
         repo.update_job(
             job_id,
             status="succeeded",
-            stage="completed",
+            stage="insufficient_coverage" if insufficient else "completed",
             progress=1.0,
             data_origin=origin,
             source_scene_ids=source_scene_ids,
@@ -709,8 +719,12 @@ def run_analysis_job(
                 "grid_bounds_wgs84": bbox,
                 "overlay_bounds_wgs84": overlay_bounds,
                 "measurement_crs": grid.crs.to_string(),
+                "resolution_m": target_res,
                 "candidates_created": len(case_ids),
+                "source_acquisitions": source_acquisitions,
                 "layer_files": {k: fname for k, fname, _ in shared_pngs},
+                **({"note": "Insufficient cloud-free valid pixel coverage for reliable change screening."}
+                   if insufficient else {}),
             },
             completed=True,
         )
@@ -721,9 +735,12 @@ def run_analysis_job(
         repo.update_job(
             job_id,
             status="failed",
-            stage="error",
-            error_code="PIPELINE_ERROR",
-            error_message=str(exc)[:500],
+            stage=remote_stage or "error",
+            error_code=remote_stage.upper() if remote_stage else "PIPELINE_ERROR",
+            error_message=(
+                "Satellite data could not be retrieved. Check your connection and retry."
+                if remote_stage else str(exc)[:500]
+            ),
             completed=True,
         )
         return repo.get_job(job_id) or {}

@@ -105,6 +105,15 @@ def test_stac_search_mocks_pagination_429_retry_and_ssrf():
         _make_fake_stac_item("S2-CLEAR", "2026-11-15T05:10:00Z", 2.0, offset=-0.1),
     ]
     fake_items[1].to_dict.return_value["properties"]["earthsearch:boa_offset_applied"] = True
+    older = _make_fake_stac_item("S2-CLEAR-OLD", "2026-11-15T05:10:00Z", 1.0, offset=0.0)
+    fake_items[1].to_dict.return_value["properties"].update({
+        "grid:code": "MGRS-44QPM", "s2:datatake_id": "GS2A_TEST_123_N05.10",
+    })
+    older.to_dict.return_value["properties"].update({
+        "grid:code": "MGRS-44QPM", "s2:datatake_id": "GS2A_TEST_123_N03.00",
+        "s2:processing_baseline": "03.00",
+    })
+    fake_items.insert(0, older)
 
     mock_resp_429 = MagicMock(status_code=429, text="rate limited")
     mock_search = MagicMock()

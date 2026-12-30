@@ -54,3 +54,11 @@ Each date has a single acquisition on the same 20 m UTM grid. The overview uses 
 PNG previews so viewing the dates requires no analysis job. The analysis reads the clipped
 GeoTIFFs and generates its own previews and masks. The importer records the catalog offset
 and respects Earth Search's applied-offset flag when scaling the source pixels.
+
+## ADR-011 — Online Sentinel-2 analysis of drawn areas
+
+MapLibre draws a GeoJSON outline for the existing analysis request. The server resolves public
+Earth Search scenes, clips their approved assets to a common UTM grid, and stages intermediate
+bands in a per-job temporary directory. Results persist acquisition metadata and previews.
+Keeping clips local to a job isolates concurrent analyses and limits retained imagery to the
+artifacts needed for viewing and evidence. The optical coverage check gates candidate generation.

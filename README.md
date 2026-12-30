@@ -2,7 +2,7 @@
 
 **Tagline:** Detect Change. Verify Evidence. Guide Recovery.  
 **Event:** Greenovate 2027, Gautam Buddha University (20 January 2027)  
-**Status:** Foundation & offline P0 vertical-slice architecture initialized (research prototype — NOT an official enforcement system).
+**Status:** `v1.0.0-qa-integration` — P0 offline end-to-end prototype verified (44 backend tests + 6 frontend tests + live Uvicorn probe; research prototype — NOT an official enforcement system).
 
 > **Important Truthfulness Notice:** TerraShield is an environmental decision-support prototype.
 > Satellite land-cover change candidates, boundary overlays, heuristic review priorities, and
@@ -20,7 +20,7 @@
 | Persistence & migrations | **Implemented (SQLite)** | `services/api/app/repositories/db.py` + `migrations/001_initial_sqlite.sql` & `002_backend_security_sqlite.sql` (idempotency keys + append-only audit triggers); `002_postgis_target.sql` is design reference (P1) |
 | Backend security & bounded jobs | **Implemented** | Startup posture check, sliding-window rate limit (`429`), BOLA scoping, `Idempotency-Key`, cooperative `/cancel`, safe JSON logging, `attachment`/`nosniff` downloads |
 | Offline synthetic demo fixtures | **Implemented** | 3 `synthetic_demo` sites / 8 scenes (~55.2 KB total): exact `0.16 ha` grid, 3-epoch forest persistence vs transient recovery + watercourse, and hard-negative water/shadow/cloudy scenes |
-| Spectral baseline & polygonization | **Implemented** | NDVI, NBR, NDMI, MNDWI, BSI + UTM/geodesic cross-check + temporal persistence + hole-preserving individual polygons (`spectral-baseline-screen`, **not** trained AI) |
+| Spectral baseline & polygonization | **Implemented** | NDVI, NBR, NDMI, MNDWI, BSI + water exclusion (`MNDWI <= 0.10` on both mine & forest screens) + UTM/geodesic cross-check + temporal persistence + hole-preserving polygons (`spectral-baseline-screen`, **not** trained AI) |
 | Earth Search STAC & dataset cache | **Adapter & script ready** | `fetch_window()` `/vsicurl/` COG read, retry/SSRF guards, SHA-256 `DatasetCacheManager`, `DatasetManager`, and `scripts/fetch_singrauli_demo.py --download` (requires outbound HTTPS outside sandbox) |
 | Evidence bundle & tamper check | **Implemented** | Canonical JSON, SHA-256, ZIP traversal/duplicate guards, optional Ed25519 sign/verify, `POST /api/v1/evidence/verify-upload`, PDF/HTML report, CLI verifier |
 | Hash-chained audit log | **Implemented** | Append-only SHA-256 chained events verified via `/api/v1/cases/{id}/audit` |

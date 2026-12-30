@@ -3,6 +3,38 @@
 All notable changes to TerraShield 2.0 are recorded in this file and tracked via git history at
 https://github.com/Eurt-labs/TerraShield.git.
 
+## [1.0.0-qa-integration] — 2026-12-30
+
+### Fixed
+- **Forest water false positive (`geospatial/indices/spectral.py`, `configs/thresholds.yaml`):**
+  Added `after_mndwi_max: 0.10` exclusion to `screen_forest_disturbance()`, eliminating a false
+  `0.36 ha` `forest_disturbance` candidate on seasonal water (`ΔMNDWI +0.9846`) inside
+  `synth-hard-negative-demo`.
+- **Log & header injection hardening (`services/api/app/api/security.py`, `auth.py`, `main.py`):**
+  Switched `log_http_event()` to `json.dumps()`, added `sanitize_request_id()` for `X-Request-ID`,
+  and sanitized `X-Demo-Actor` against quotes/backslashes/control characters.
+- **Evidence verification hardening (`evidence/manifest/builder.py`):** Enforced streamed
+  decompressed byte limits (preventing forged-header zip bombs) and handled malformed
+  `manifest.sig.json` gracefully (`signature_checked=True, signature_valid=False`).
+- **API contract consistency & warnings (`services/api/app/api/routes.py`, `main.py`):**
+  Bumped version to `1.0.0` (synced `health().version` with `app.version`), returned live
+  `rec_service.mode` (`rules_plus_bm25`) from `/api/v1/config/public`, added `_origin_visible_to`
+  guard on job-level artifacts without `case_id`, and replaced all 11 deprecated
+  `HTTP_422_UNPROCESSABLE_ENTITY` constants with `HTTP_422_UNPROCESSABLE_CONTENT`.
+- **Frontend chunk splitting (`apps/web/vite.config.ts`):** Split `react-vendor` (`253.82 kB`)
+  and `charts-vendor` (`377.09 kB`), cutting entry `index-*.js` from `744.96 kB` to `111.76 kB`.
+
+### Added
+- **10-step offline E2E acceptance & tamper suite (`tests/test_e2e_acceptance_demo.py`):**
+  Tests all 3 `synthetic_demo` fixtures, headers, RBAC, `409` concurrency, CLI `evidence.verify_cli`
+  pass/tamper fail, `verify-upload`, malformed signature & zip-bomb guards, 7-gate recommendations,
+  blocked tasks, recurrence + 30-day duplicate suppression, reopening, and hash-chained audit
+  (**44 passed, 2 warnings in 15.02s**; live Uvicorn loopback probe passed).
+
+### Documentation
+- Completed [`docs/demo-script.md`](docs/demo-script.md), [`docs/deployment.md`](docs/deployment.md),
+  [`docs/evaluation.md`](docs/evaluation.md) (Master Brief §16 P0 checklist), `ADR-008`, and `README.md`.
+
 ## [0.6.0-frontend] — 2026-12-30
 
 ### Added

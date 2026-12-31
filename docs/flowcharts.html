@@ -1,0 +1,481 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>TerraShield | Workflow guide</title>
+<style>
+*{box-sizing:border-box}
+:root{color:#123934;background:#f1f5f1;font:16px/1.5 "Segoe UI",Arial,sans-serif;--teal:#006b59;--line:#c9dbd4}
+body,h1,h2,h3,p{margin:0}
+body{max-width:1550px;margin:auto;padding:24px 3vw}
+button{font:inherit;font-weight:600;cursor:pointer;background:white;border:1px solid var(--line);border-radius:8px;color:inherit;padding:8px 13px}
+button:hover{background:#e4f4ec;border-color:#62a995}
+button:disabled{opacity:.45;cursor:default}
+:focus-visible{outline:3px solid #b66a12;outline-offset:3px}
+header,nav,.tools,.row{display:flex;align-items:center;flex-wrap:wrap;gap:8px}
+header{justify-content:space-between;margin-bottom:20px}
+h1{font-size:24px;letter-spacing:-.7px}
+h1 span{font-weight:400;color:#516961;border-left:1px solid var(--line);padding-left:14px;margin-left:12px}
+nav{padding-bottom:14px}
+nav button{background:transparent;border-color:transparent}
+nav button[aria-pressed=true],.next button:first-child{background:var(--teal);color:white}
+nav button[aria-pressed=true]:hover,.next button:first-child:hover{background:#085648}
+main{display:grid;grid-template-columns:minmax(0,1fr) minmax(310px,27%);gap:20px;align-items:start}
+.map,aside{border:1px solid var(--line);border-radius:16px;background:white;overflow:hidden}
+.map{position:relative}
+#canvas{overflow:auto;max-height:calc(100vh - 214px);min-height:360px}
+#canvas svg{display:block;width:100%;min-width:810px}
+.tools{font-size:14px;padding:10px 15px;border-top:1px solid var(--line);color:#46625d}
+.tools span:first-child{margin-right:auto}
+.tools button{padding:4px 10px}
+aside{padding:22px;max-height:calc(100vh - 150px);overflow:auto}
+.row{justify-content:space-between;font-size:14px;margin-bottom:24px}
+#kind,h3{color:var(--teal);font-size:12px;text-transform:uppercase;font-weight:700;letter-spacing:1.4px}
+h2{font-size:25px;line-height:1.23;margin:6px 0 14px;letter-spacing:-.5px}
+#detail{white-space:pre-line;overflow-wrap:anywhere;color:#35514d}
+h3{border-top:1px solid var(--line);padding-top:18px;margin:22px 0 10px}
+.next{display:grid;gap:8px}
+.next button{text-align:left;display:flex;justify-content:space-between;gap:8px;font-size:15px}
+.next button:after{content:"→"}
+footer{font-size:14px;padding:14px 0;color:#536b65}
+#canvas g[role=button]{cursor:pointer}
+#canvas g[role=button]:is(:hover,:focus,.current) rect{stroke:#006b59;stroke-width:4px}
+#canvas g[role=button]:focus-visible{outline:0}
+#canvas .route path{stroke:#00745b;stroke-width:4px}
+#paper{display:none}
+@media(max-width:950px){
+  body{padding:14px}
+  main{display:flex;flex-direction:column;gap:12px}
+  aside,.map{width:100%;max-height:none}
+  #canvas{max-height:46vh;min-height:0}
+  aside{padding:16px}
+  header{margin-bottom:8px}
+  h1{font-size:20px}
+  .row{margin-bottom:12px}
+  button{padding:6px 10px}
+  nav{flex-wrap:nowrap;overflow:auto;font-size:14px;white-space:nowrap}
+  .tools span:first-child{display:none}
+  .tools{padding:6px 12px;justify-content:center}
+}
+@media(max-width:540px){
+  nav{display:grid;grid-template-columns:1fr 1fr;gap:4px}
+  nav button{text-align:left;background:#e3ede7}
+  header{gap:4px}
+  header button{font-size:13px;padding:5px 8px}
+  h1{font-size:17px}
+  h1 span{margin-left:6px;padding-left:6px}
+  .tools{gap:6px;font-size:13px}
+}
+@page{size:A4;margin:0}
+@media print{
+  body{padding:0;margin:0;print-color-adjust:exact;-webkit-print-color-adjust:exact;background:white}
+  body>*{display:none}
+  #paper{display:block}
+  article{height:296mm;padding:10mm;break-after:page;display:flex;flex-direction:column}
+  article:last-child{break-after:auto}
+  article svg{display:block;width:100%;height:auto;max-height:244mm}
+article p{font:10pt/1.32 Arial;margin:2.6mm 2mm 0}
+article p b{display:block;color:#075841;margin-bottom:.5mm}
+article section{margin:6mm 2mm;padding:5mm;background:#eff6f1;border-left:3px solid #28846c;font-size:10.5pt}
+article code{display:block;font:10pt/1.8 Consolas,monospace}
+  article footer{margin-top:auto;padding:2mm 0 0;border-top:1px solid #aec8bf;font:9pt Arial;display:flex;justify-content:space-between}
+}
+</style>
+</head>
+<body>
+<header>
+<h1>TerraShield<span>Workflow guide</span></h1>
+<button id="print">Print all four charts</button>
+</header>
+<nav aria-label="Flowcharts"></nav>
+<main>
+<section class="map" aria-label="Interactive diagram">
+<div id="canvas" tabindex="0" aria-label="Scroll to explore the chart"></div>
+<div class="tools"><span>Select a step to see details and follow a branch.</span>
+<button id="less" aria-label="Zoom out">−</button><span id="scale"></span>
+<button id="more" aria-label="Zoom in">+</button><button id="fit">Fit width</button>
+<button id="save">Save SVG</button></div>
+</section>
+<aside aria-label="Step details">
+<div class="row"><button id="back">← Back</button><button id="restart">Restart chart</button></div>
+<div aria-live="polite"><div id="kind"></div><h2 id="step"></h2><p id="detail"></p></div>
+<h3>Follow the flow</h3><div class="next"></div>
+</aside>
+</main>
+<footer>Offline guide • Exploring a branch here never runs an analysis or changes a case. Local demo approvals have no official authority.</footer>
+<noscript>Open the accompanying PDF to read the four charts without JavaScript.</noscript>
+<div id="paper"></div>
+<script>
+"use strict";
+// Nodes use a three-column grid. Edges supply both diagram arrows and guided navigation.
+const charts = [];
+function chart(tab,title,subtitle,notes){
+  charts.push({tab,title,subtitle,notes,nodes:[],edges:[]});
+}
+function node(id,col,row,type,tag,title,caption,detail){
+  charts.at(-1).nodes.push({id,col,row,type,tag,title,caption,detail});
+}
+function edge(from,to,label="",choice="",route=""){
+  charts.at(-1).edges.push({from,to,label,choice,route});
+}
+// A jump opens another view or follows a path described in the notes.
+function jump(from,to,choice){edge(from,to,"",choice,"jump")}
+
+chart("Project","From satellite imagery to recovery","Follow the arrows from the web app to the next human decision.",[
+  ["Start with the user journey on page 2.","Use the cached Singrauli site for an offline walkthrough with public Sentinel-2 imagery. Synthetic fixtures are also available. Drawn areas use online imagery by default."],
+  ["How to read a result","The detector screens for possible land-cover change. Missing permit data stays unavailable. A candidate alone cannot establish cause, responsibility or illegality."],
+  ["What runs today","The active detector uses uncalibrated spectral thresholds. Trained model interfaces are separate. Language model explanations are disabled by default."],
+]);
+node("web",0,0,"start","01   /   Web app","Choose an area","React · MapLibre · date ranges",
+  "Start in Overview or Investigate. The web app sends a polygon, two date ranges, a provider and the selected screens to FastAPI. A map preview by itself does not create a case.");
+node("api",1,0,"normal","02   /   FastAPI","Check the request","Role · geometry · limits",
+  "The API validates inputs and permissions. Analysts and admins can start jobs. The API can reuse a job for a matching idempotency key. An accepted request returns a job ID.");
+node("worker",2,0,"normal","03   /   Background job","Queue the analysis","Bounded Python worker pool",
+  "The worker records progress while the browser polls the job. A cancellation request can stop queued work or signal a running job between processing stages.");
+node("source",2,1,"source","04   /   Geospatial","Read both periods","Local files or Earth Search",
+  "Use a cached public scene pair, a synthetic fixture or an online Sentinel-2 search. The source and acquisition dates travel with the results. OpenStreetMap tiles help draw the area. They do not supply the analysis pixels.");
+node("screen",1,1,"normal","05   /   Analysis","Screen for change","20 m grid · spectral thresholds",
+  "Align valid observations, compare bands and indices, clean small patches and measure polygons. A failed job, low coverage and no detected change have different meanings. See the analysis chart for each path.");
+node("queue",0,1,"source","06   /   Results","Show imagery and cases","Zero or more candidates",
+  "Successful runs provide imagery and coverage. A surviving change mask creates a candidate for that screen. The queue shows review priority and context. With zero cases, inspect imagery or try another period.");
+node("investigate",0,2,"decision","07   /   Human review","Assess the evidence","Review · export · verify ZIP",
+  "Investigators review the map, context and field observations. An evidence export is optional. A dismissal stops restoration recommendations. When evidence is missing, request it or refer the case.");
+node("rules",1,2,"normal","08   /   Restoration","Assess possible actions","Eligibility · sources · ranking",
+  "The service screens impacts, checks action prerequisites, retrieves sources with BM25 and ranks options using multiple criteria. A high ranking cannot override a failed eligibility check.");
+node("approval",2,2,"decision","09   /   Specialist","Review the draft plan","Approve · request edits · reject",
+  "A specialist or admin reviews the tasks, prerequisites and indicators. Only approval on this path activates monitoring and approves draft tasks. A request for changes blocks the plan.");
+node("work",2,3,"normal","10   /   Recovery","Track tasks and trends","Work records · observations",
+  "Execution and monitoring can proceed in parallel. Field teams or land managers record work. Subsequent measurements have their own origin, date, method and coverage.");
+node("decision",1,3,"decision","11   /   Monitoring","Review progress","Continue · revise · reopen",
+  "A possible recurrence prompts review. An authorized reviewer can reopen the case, keep monitoring or adapt the plan. Completion requires a separate decision with verified criteria.");
+node("done",0,3,"end","12   /   Verified criteria","Complete monitoring","Keep the case history",
+  "The monitoring status becomes completed. This does not erase the evidence history or automatically certify ecological recovery. A later authorized decision can reopen monitoring.");
+edge("web","api");edge("api","worker");edge("worker","source");edge("source","screen");edge("screen","queue");
+edge("queue","investigate","Case found");edge("investigate","rules","","Reviewed disturbance");
+edge("rules","approval","","Draft from eligible options");edge("approval","work","Approved");
+edge("work","decision");edge("decision","done","","Criteria verified");
+edge("decision","investigate","Reopen case","Reopen for case review","return");
+jump("decision","work","Continue or adapt monitoring");
+jump("web","start","Try the user journey");jump("screen","input","Explore the analysis pipeline");
+jump("queue","empty","No cases created");jump("investigate","evidence","Check an evidence bundle");
+jump("approval","gate","Explore recovery decisions");jump("done","start","Walk through the app");
+
+chart("User journey","How to use TerraShield","Begin as Analyst. Switch roles only for the relevant demo steps.",[
+  ["First run","Follow Quick Start in the README. Run the API and web app in separate terminals. Open localhost:5173 and choose Analyst. The walkthrough video uses a synthetic example."],
+  ["Review sequence","In Review & Field Obs, submit under_review with a reason. Then record reviewed_disturbance with a second reason if the evidence supports it. The evidence export is optional."],
+]);
+node("start",1,0,"start","Analyst   /   Start","Open Investigate","Start the API and web app first",
+  "After initial setup, run these commands from the repository root in separate terminals.\n\n1. uv run python -m uvicorn app.main:app --app-dir services/api --port 8000\n\n2. npm --prefix apps/web run dev\n\nOpen http://localhost:5173, select Analyst and choose Investigate. For a first run, use the cached site.");
+node("cached",0,1,"source","Offline","Use a cached study area","Singrauli or a synthetic fixture",
+  "Choose Singrauli to compare cached public Sentinel-2 images from 27 Nov 2019 and 25 Nov 2026. Keep the preset dates and cached provider. For the synthetic video example, select the four-cell grid instead.");
+node("draw",1,1,"source","Online","Draw on the map","Mark at least three corners",
+  "Center the map, click at least three corners and choose Finish outline. Use a small area. Keep Sentinel-2 via Earth Search selected. Drawing tiles and new imagery require internet access.");
+node("geojson",2,1,"source","Online by default","Import GeoJSON","Longitude first · EPSG:4326",
+  "Paste or import a Polygon, MultiPolygon or a Feature containing one. Coordinates use longitude then latitude. For a new area, use Earth Search. The local provider only has the bundled sites.");
+node("run",1,2,"normal","Analyst   /   Dates","Run Analysis Job","Check dates and scene availability",
+  "End the before range before the after range starts. Prefer comparable seasons. Inspect Scene Availability can help you choose dates. Select the change screens, click Run Analysis Job and wait for a result.");
+node("error",0,3,"hold","Failed or cancelled","Check the job status","Adjust the area or date ranges",
+  "Read the job message. If there are no scenes, widen the date range or relax cloud filtering. If the live read fails, check the network or try a cached site. Cancelled jobs require a new run.");
+node("images",1,3,"decision","Succeeded","View imagery","Any candidate cases?",
+  "Check acquisition dates, valid coverage and the before/after layers. A successful analysis may have zero cases. Open a case only if a case ID is available.");
+node("empty",2,3,"hold","Zero cases","Check coverage","Inspect results or try new dates",
+  "If the stage is insufficient_coverage, the screen was skipped. Otherwise no change patch survived the selected screens. Neither result rules out disturbance. Inspect quality or try comparable dates.");
+node("open",1,4,"normal","Analyst   /   Case queue","Open Case","Swipe · mask · quality · context",
+  "Open the case from the job or Case Queue. In Map & Imagery, move the slider and toggle Mask and Quality. Check area, dates, source, uncertainty and missing boundary information.");
+node("evidence",0,4,"source","Optional   /   Evidence","Evidence & Audit","Export New Bundle (ZIP) · Verify",
+  "Export the case snapshot, then choose Verify or upload a ZIP for verification. Reports, imagery, GeoJSON and a SHA-256 manifest support review. On failure, inspect the reported mismatch and obtain a trusted copy before relying on that file. Integrity checks alone cannot validate a claim.");
+node("field",2,4,"source","Optional   /   Field team","Add field observations","Record the source and limits",
+  "In Review & Field Obs, an authorized field team, ecology specialist or admin can record observations. Use consented evidence and distinguish synthetic inputs from real measurements. Return to the analyst role to review.");
+node("review",1,5,"decision","Review & Field Obs","Submit Review Decision","Enter a reason for each change",
+  "As Analyst, move candidate to under_review first. Then select reviewed_disturbance and submit another reason only when supported. A revision conflict means you should read the latest case before resubmitting.");
+node("stop",0,5,"hold","Dismiss or refer","Pause this workflow","Record the decision and reason",
+  "Dismiss a candidate if the evidence does not support it. Refer a case under review when another reviewer is needed. A dismissed case is ineligible for recommendations. A reviewer may later return it to under_review.");
+node("more",2,5,"hold","Needs more evidence","Request more context","Collect evidence and reassess",
+  "Choose needs_more_evidence and describe the missing facts. Collect authorized observations, inspect the imagery again and return to review.");
+node("generate",1,6,"normal","Impact & recommendations","Generate options","Check citations and prerequisites",
+  "Select Generate Recommendations. Inspect impact, missing evidence, eligibility checks, sources and rankings. The comparison tool explores alternative weights without changing the saved set.");
+node("draft",1,7,"normal","Analyst   /   Recovery plans","Create Draft Plan","Use the recommendation set",
+  "Select Draft Recovery Plan from Set and then Create Draft Plan. Inspect tasks, owners, prerequisites and monitoring indicators. Use the specialist role for the plan review.");
+node("handoff",2,7,"end","Ecology specialist","Review and monitor","Continue to chart 04",
+  "In the plan, select a review decision, enter a reason and confirm prerequisites only when verified. After approval, open Monitoring & Prevention to record follow-up measurements. Use synthetic_demo for a rehearsal.");
+edge("start","cached");edge("start","draw");edge("start","geojson");
+for(const area of ["cached","draw","geojson"])edge(area,"run");
+edge("run","images","","Succeeded · View imagery");edge("run","error","","Failed or cancelled");
+edge("images","empty","No");edge("images","open","Yes");
+edge("open","review","","Review the case");edge("open","evidence","","Export or verify evidence");edge("open","field","","Record field evidence");
+edge("review","generate","Reviewed");edge("review","stop","","Dismiss or refer");edge("review","more","","Need more evidence");
+edge("generate","draft","Suitable options");edge("draft","handoff");
+jump("error","start","Retry from Investigate");jump("empty","run","Try different dates");
+jump("empty","quality","Understand the coverage check");jump("evidence","review","Continue to review");jump("evidence","open","Recheck the case if verification fails");
+jump("field","review","Return to review");jump("more","field","Collect observations");jump("stop","review","Return to review later");
+jump("generate","gate","Inspect the eligibility checks");jump("handoff","approve","Open specialist review");
+jump("run","input","See what happens inside the job");
+
+chart("Analysis","How a candidate reaches the map","The same spectral baseline processes local and online inputs.",[
+  ["Quality first","The 50% threshold applies to the area valid in both periods. The separately reported tile cloud percentage is a search filter. Low coverage prevents screening even when the job can show previews."],
+  ["Reading the output","A polygon represents a change signal for review. Its area comes from projected measurements. The score prioritizes review and carries no calibrated probability of illegality."],
+]);
+node("input",1,0,"start","FastAPI   /   Job request","Validate and queue","Role · dates · area · limits",
+  "POST /api/v1/analyses validates the request and schedules a background job. The UI polls the job ID. Invalid geometry, dates or limits need correction. A user can request cancellation while the job is in progress.");
+node("local",0,1,"source","Local manifest","Read cached scenes","Public clips or synthetic data",
+  "The manifest points to local scenes, acquisition metadata and any supplied context. The Singrauli clips are observed_public. The test fixtures are synthetic_demo. Preserve these labels when interpreting the map.");
+node("remote",2,1,"source","Earth Search   /   STAC","Search Sentinel-2 L2A","Read clipped satellite windows",
+  "Search both date ranges and filter acquisitions. Read the required parts of the remote raster bands into temporary storage. The live grid is limited to 2.5 million cells and 50 km per side. Connectivity and suitable scenes are required.");
+node("scenes",1,2,"decision","Scene search","Both periods available?","Record IDs and acquisition dates",
+  "Both periods need matching scenes. Check reflectance metadata and acquisition dates. Live discovery or raster read errors can also fail a job. A failed job cannot establish absence of change.");
+node("failed",0,2,"hold","Job failed","No matching scenes","Revise dates or cloud filter",
+  "No scene in either period produces no_scenes_found. A connection failure has a different error stage. Check the job details before retrying.");
+node("align",1,3,"normal","Geospatial   /   Preprocess","Align and mask","Scale · offset · clouds · shadows",
+  "Read scale, offset and invalid values from metadata. Align visible, near-infrared and shortwave infrared bands on a common 20 m UTM grid. Exclude invalid scene classes and build composites clipped to the study area.");
+node("quality",1,4,"decision","Shared valid pixels","At least 50% valid?","Compute indices and coverage",
+  "Divide the number of pixels valid in both periods by the number inside the study area. Compute vegetation (NDVI), burn ratio (NBR), moisture (NDMI), water (MNDWI) and bare soil (BSI) indices. This threshold comes from configs/thresholds.yaml.");
+node("preview",2,4,"hold","Insufficient coverage","Keep previews only","Skip screening · zero cases",
+  "The job succeeds with the stage insufficient_coverage. View imagery still shows the dates, coverage and quality layers. Try less cloudy periods for a stronger comparison.");
+node("mine",0,5,"normal","Selected screen","Exposed surface","More bare soil · less vegetation",
+  "Check for an increase in bare soil with declining NDVI and NBR, and filter water. This flags a possible mining footprint change. Other land uses can produce similar signals.");
+node("forest",2,5,"normal","Selected screen","Forest disturbance","Vegetation decline · filter water",
+  "Check prior vegetation and strong index declines. Use a prior forest mask and follow-up observations when supplied. A single pair alone cannot establish persistence. Newly drawn areas lack historical forest context.");
+node("polygon",1,6,"normal","Vectorization","Clean and measure","Remove small patches · UTM area",
+  "For each requested screen, remove components below the configured minimum, turn the remaining pixels into polygons and measure hectares in projected coordinates. Export GeoJSON in WGS84.");
+node("survive",1,7,"decision","Across selected screens","Any patches left?","Keep the job result either way",
+  "The worker skips screens with an empty cleaned mask. If a mask survives, the case records the geometry, measured area, imagery, change mask, available context and a heuristic priority.");
+node("none",0,7,"hold","Completed   /   Zero cases","No candidate detected","Previews remain available",
+  "Coverage passed, but the requested screens yielded no surviving change. This outcome only applies to the selected dates, coverage and thresholds.");
+node("case",2,7,"end","Candidate   /   Case queue","Save case and context","Overlays · priority · artifacts",
+  "Save the case and derived artifacts. Check receptor and boundary layers when supplied. An unavailable boundary stays unavailable. A human now considers the evidence.");
+edge("input","local");edge("input","remote");edge("local","scenes");edge("remote","scenes");
+edge("scenes","align","Yes");edge("scenes","failed","No");edge("align","quality");
+edge("quality","preview","No");edge("quality","mine","Yes","Exposed surface screen");edge("quality","forest","Yes","Forest screen");
+edge("mine","polygon");edge("forest","polygon");edge("polygon","survive");
+edge("survive","case","Yes");edge("survive","none","No");
+jump("failed","run","Change search settings");jump("case","open","Inspect the case");jump("none","empty","Review the imagery");
+jump("preview","run","Choose other dates");jump("input","error","Rejected or cancelled request");
+
+chart("Recovery","From review to recovery monitoring","A specialist reviews the plan. Work and monitoring can then proceed in parallel.",[
+  ["Plan decisions","Requesting changes blocks the plan. Rejecting it ends that draft path. Approval requires verified prerequisites. Only an ecology specialist or admin can approve plans, verify tasks and record monitoring decisions."],
+  ["Follow-up","A synthetic observation can exercise the alert path for a demo. It is illustrative only. A new alert requests human review. A reviewer must explicitly reopen the case or verify completion criteria."],
+]);
+node("assess",0,0,"start","Reviewed disturbance","Assess impacts","Receptors · context · gaps",
+  "Inspect the case, boundary status, potential environmental receptors and field evidence. Record unknowns. An unreviewed case can still suggest checks, but physical interventions are withheld. Dismissed cases are ineligible.");
+node("gate",1,0,"decision","Restoration   /   Rules","Which actions qualify?","Check seven eligibility factors",
+  "Inspect review state, observation coverage, access and safety, reference ecosystem, laboratory chemistry, engineering safety and source applicability. Each action has its own requirements. Some gaps leave verification tasks or warnings.");
+node("gaps",2,0,"hold","Missing requirements","Check missing facts","Collect evidence or abstain",
+  "Read what to check next. A rule may be excluded or require verification. Gather suitable observations or expert input before reconsidering it. Do not treat an unknown condition as satisfied.");
+node("registry",0,1,"source","Knowledge base","Retrieve sources","Versioned registry · BM25",
+  "The registry identifies the source and its applicability. BM25 finds relevant text by word matching. A retrieved passage cannot make an ineligible action eligible.");
+node("rank",1,1,"normal","Recommendation set","Compare options","Criteria · scores · citations",
+  "Review the reasons, prerequisites and source citations. Multi-criteria ranking helps compare options. Changing comparison weights is a read-only exercise. A specialist can review individual recommendations.");
+node("plan",2,1,"normal","Analyst   /   Draft","Build a recovery plan","Tasks · owners · indicators",
+  "Choose a recommendation set to create a draft. Rejected or ineligible recommendations cannot be included. Inspect tasks, dependencies, next review date and indicator definitions.");
+node("approve",1,2,"decision","Specialist   /   Plan review","Approve the plan?","Verify prerequisites and reason",
+  "Use Submit Plan Review. Approval requires a draft or blocked plan, a case that has not been dismissed and confirmed prerequisites. If the revision changed, reread the plan. Do not confirm checks you have not performed.");
+node("block",2,2,"hold","Changes or rejection","Withhold approval","Revise a blocked plan or stop",
+  "Request changes to mark the plan blocked, address the gaps and return it for another review. Rejection ends this draft path. A missing prerequisite confirmation prevents approval.");
+node("active",1,3,"normal","Approved","Activate monitoring","Approve tasks still in draft",
+  "The approval also activates plan monitoring. Draft tasks become approved. Check any remaining blocked tasks individually. Task and monitoring progress are separate.");
+node("execute",0,4,"normal","Field team or manager","Record task progress","Start Work · Submit Verification",
+  "Choose an approved task and select Start Work. Once work is ready for inspection, choose Submit Verification. A different role verifies completion.");
+node("observe",1,4,"source","Monitoring & prevention","Submit Observation","Value · date · method · origin",
+  "Select an indicator and enter a follow-up measurement with a truthful origin. The app checks units, method, season and coverage. For a rehearsal choose synthetic_demo. Synthetic points stay labeled even if they trigger a demonstration alert.");
+node("bad",2,4,"hold","Poor comparison","Repeat observation","Check unit, season and coverage",
+  "For real observations, missing values, incompatible methods or units, low coverage or a season gap over 45 days can prevent trend interpretation. Correct the inputs or collect another comparable observation.");
+node("verify",0,5,"end","Specialist   /   Task","Verify Complete","Task completion only",
+  "Review work submitted for verification. An ecology specialist or admin can choose Verify Complete. Finishing a task does not close monitoring.");
+node("alert",1,5,"decision","Indicator check","Possible recurrence?","Compare against the baseline",
+  "For a comparable NDVI reading the app can calculate change from baseline. A drop of 0.10 or more can flag recurrence. It suppresses repeat alerts for the same indicator within the 30-day window. A regular review can also be requested manually.");
+node("keep",2,5,"normal","No new alert","Continue monitoring","Check trends and review dates",
+  "Review progress against any available targets. Schedule the next measurement or move active monitoring to due_for_review for a planned review. A greener image alone cannot establish recovery.");
+node("due",1,6,"decision","Due for review","Record a decision","Review the evidence and reason",
+  "A new recurrence flag makes monitoring due_for_review. The reviewer can choose active, adaptive_revision, reopened or completed. Record the reason in Monitoring & Prevention. Alerting alone never reopens a case.");
+node("revise",2,6,"normal","Continue or adapt","Revise the approach","Return to follow-up",
+  "Select active to continue, or adaptive_revision if the monitoring approach needs revision. Return to active monitoring when appropriate and record the next observation.");
+node("reopen",0,7,"source","Reopened","Return to case review","Case state becomes under_review",
+  "When a reviewer selects reopened, TerraShield updates the linked case to under_review and increments its revision. Reassess the evidence before planning further action.");
+node("close",2,7,"end","Criteria verified","Complete monitoring","Preserve decisions and evidence",
+  "From due_for_review, choose completed only after checking the criteria and confirming verification. The audit history remains available. A later review can reopen monitoring.");
+edge("assess","gate");edge("gate","rank","Eligible");edge("gate","gaps","","Requirements missing");
+edge("registry","rank");edge("rank","plan");edge("plan","approve");
+edge("approve","active","Yes");edge("approve","block","No");
+edge("active","execute");edge("active","observe");edge("execute","verify");
+edge("observe","alert","Usable");edge("observe","bad","","Non-comparable reading");
+edge("alert","due","New flag");edge("alert","keep","No","No new alert");
+edge("due","revise","","Continue or adapt");edge("due","reopen","Reopen");edge("due","close","Verified","Complete with verified criteria");
+jump("gaps","field","Return to field observations");jump("rank","registry","Inspect the source registry");
+jump("block","approve","Review again after corrections");jump("bad","observe","Collect another observation");
+jump("verify","observe","Check monitoring separately");jump("keep","observe","Record the next observation");
+jump("keep","due","Start a scheduled review");jump("revise","observe","Resume observations");
+jump("reopen","review","Reassess the case");jump("close","web","Return to the project overview");
+
+const all = new Map();
+charts.forEach((c,index)=>c.nodes.forEach(n=>{
+  n.page=index;
+  n.x=183+n.col*357;
+  n.y=189+n.row*151;
+  all.set(n.id,n);
+}));
+const colors={
+  normal:["#ffffff","#b1cbc1","#146551","#113b36","#3d5853"],
+  start:["#074e45","#074e45","#b9ecaf","#ffffff","#e3f5ef"],
+  end:["#d5f3df","#76b493","#075841","#093d32","#245943"],
+  source:["#e4f2fa","#93bdd1","#195a7a","#133e55","#32596f"],
+  hold:["#fff1e5","#dfa575","#924519","#713618","#7d4828"],
+  decision:["#fff5ca","#d2aa38","#785200","#523e0c","#695117"]
+};
+const escapeText=s=>s.replaceAll("&","&amp;").replaceAll("<","&lt;").replaceAll(">","&gt;");
+function textAt(x,y,label,size,color,weight=400,align="middle",spacing=0){
+  return `<text x="${x}" y="${y}" fill="${color}" font-size="${size}" font-weight="${weight}" text-anchor="${align}" letter-spacing="${spacing}">${escapeText(label)}</text>`;
+}
+function connector(e,marker){
+  const a=all.get(e.from), b=all.get(e.to);
+  let x=(a.x+b.x)/2, y=(a.y+b.y)/2, path;
+  if(e.route==="return"){
+    y=a.y+84;
+    path=`M${a.x} ${a.y+50} V${y} H16 V${b.y} H${b.x-151}`;
+    x=265;
+  }else if(a.y===b.y){
+    const sign=Math.sign(b.x-a.x);
+    path=`M${a.x+145*sign} ${y} H${b.x-151*sign}`;
+  }else{
+    path=`M${a.x} ${a.y+50} V${y} H${b.x} V${b.y-56}`;
+  }
+  const w=16+e.label.length*8;
+  const label=e.label?`<rect x="${x-w/2}" y="${y-11}" width="${w}" height="22" rx="5" fill="#f4f8f5"/>`+
+    textAt(x,y+5,e.label,15,"#315e54",700):"";
+  return `<g data-from="${a.id}"><path d="${path}" fill="none" stroke="#50786d" stroke-width="2.5" stroke-linejoin="round" marker-end="url(#${marker})"/>${label}</g>`;
+}
+function card(n,interactive){
+  const [fill,border,accent,ink,sub]=colors[n.type];
+  const attrs=interactive?`role="button" tabindex="0" aria-label="${escapeText(n.title+" — "+n.caption)}"`:"";
+  const diamond=n.type==="decision"?`<path d="M-124 -33 l7 7 -7 7 -7 -7Z" fill="${accent}"/>`:"";
+  return `<g transform="translate(${n.x},${n.y})" data-id="${n.id}" ${attrs}>
+    <rect x="-145" y="-50" width="290" height="100" rx="13" fill="${fill}" stroke="${border}" stroke-width="1.6"/>
+${diamond}
+    ${textAt(0,-21,n.tag.toUpperCase(),12.5,accent,700,"middle",1.05)}
+    ${textAt(0,7,n.title,20,ink,700)}
+    ${textAt(0,32,n.caption,16,sub)}
+  </g>`;
+}
+function diagram(index,interactive=false){
+  const c=charts[index], overview=index===0, marker=interactive?"go":"arrow"+index;
+  const height=overview?874:1328;
+  const art=Array.from({length:10},(_,i)=>
+    `<path d="M${727+i*16} 115 C${750+i*16} 32 ${882+i*16} 106 ${907+i*16} -10" fill="none" stroke="#5da58c" stroke-width="1.3" opacity=".45"/>`).join("");
+  const base=overview?`<rect x="38" y="750" width="1004" height="102" rx="14" fill="#dcebe4"/>
+    ${textAt(60,777,"SHARED STORAGE AND AUDIT",13,"#235549",700,"start",1.2)}
+    ${textAt(60,807,"SQLite · WAL mode",18,"#113b36",700,"start")}
+    ${textAt(60,831,"Jobs, case revisions, plans and tasks",16,"#35574d",400,"start")}
+    ${textAt(403,807,"Local files",18,"#113b36",700,"start")}
+    ${textAt(403,831,"Previews, polygons and evidence ZIPs",16,"#35574d",400,"start")}
+    ${textAt(763,807,"Audit trail",18,"#113b36",700,"start")}
+    ${textAt(763,831,"Append-only, hash-linked events",16,"#35574d",400,"start")}`:"";
+  return `<svg xmlns="http://www.w3.org/2000/svg" width="1080" height="${height}" viewBox="0 0 1080 ${height}" font-family="Arial, sans-serif" role="${interactive?"group":"img"}" aria-label="${escapeText(c.title)}" style="height:auto">
+  <title>${escapeText(c.title)}</title>
+  <defs><marker id="${marker}" viewBox="0 0 12 12" refX="10" refY="6" markerWidth="12" markerHeight="12" markerUnits="userSpaceOnUse" orient="auto"><path d="M0 0L12 6L0 12Z" fill="#50786d"/></marker></defs>
+  <rect width="1080" height="${height}" fill="#f4f8f5"/>
+  <rect width="1080" height="112" fill="#103f38"/>
+  ${art}
+  ${textAt(38,27,"TERRASHIELD     /     "+c.tab.toUpperCase(),14,"#b5e8c7",700,"start",1.7)}
+  ${textAt(38,65,c.title,32,"white",700,"start")}
+  ${textAt(38,93,c.subtitle,18,"#d2ede2",400,"start")}
+  ${textAt(1040,64,"0"+(index+1)+" / 04",23,"#d8f5cf",700,"end")}
+  ${c.edges.filter(e=>e.route!=="jump").map(e=>connector(e,marker)).join("\n")}
+  ${c.nodes.map(n=>card(n,interactive)).join("\n")}
+  ${base}
+</svg>`;
+}
+
+const $=s=>document.querySelector(s);
+const canvas=$("#canvas");
+const trail=[];
+let current,zoom=1;
+function makeButton(label,handler){
+  const button=document.createElement("button");
+  button.textContent=label;
+  button.onclick=handler;
+  return button;
+}
+function renderChart(index){
+  canvas.innerHTML=diagram(index,true);
+  document.querySelectorAll("nav button").forEach((btn,i)=>btn.setAttribute("aria-pressed",String(i===index)));
+  canvas.querySelectorAll("[data-id]").forEach(g=>{
+    g.onclick=()=>visit(g.dataset.id);
+    g.onkeydown=event=>{
+      if(event.key==="Enter"||event.key===" "){event.preventDefault();g.onclick()}
+    };
+  });
+  resize(1);
+}
+function focusStep(){
+  const selected=canvas.querySelector(".current");
+  if(!selected)return;
+  const s=selected.getBoundingClientRect(), box=canvas.getBoundingClientRect();
+  if(s.top<box.top+6||s.bottom>box.bottom-12)canvas.scrollTop+=s.top-box.top-(canvas.clientHeight-s.height)/2;
+  if(s.left<box.left+8||s.right>box.right-12)canvas.scrollLeft+=s.left-box.left-(canvas.clientWidth-s.width)/2;
+}
+function visit(id,remember=true,reset=false){
+  const n=all.get(id), c=charts[n.page];
+  if(remember&&current&&current.id!==id)trail.push(current.id);
+  if(reset||current?.page!==n.page){
+    renderChart(n.page);
+    canvas.scrollTo(0,0);
+  }
+  current=n;
+  canvas.querySelectorAll("[data-id]").forEach(g=>g.classList.toggle("current",g.dataset.id===id));
+  canvas.querySelectorAll("[data-from]").forEach(g=>g.classList.toggle("route",g.dataset.from===id));
+  $("#kind").textContent=n.tag;
+  $("#step").textContent=n.title;
+  $("#detail").textContent=n.detail;
+  $("#back").disabled=!trail.length;
+  $(".next").replaceChildren(...c.edges.filter(e=>e.from===id).map(e=>{
+    const target=all.get(e.to);
+    const label=e.choice||(e.label?e.label+" · ":"")+target.title;
+    return makeButton(label,()=>{
+      visit(e.to);
+      $("#step").focus({preventScroll:true});
+    });
+  }));
+  $("aside").scrollTop=0;
+  focusStep();
+}
+function resize(value){
+  const limit=Math.max(2,1620/canvas.clientWidth);
+  zoom=Math.max(.5,Math.min(limit,value));
+  const svg=canvas.querySelector("svg");
+  svg.style.minWidth="0";
+  svg.style.width=zoom*100+"%";
+  $("#scale").textContent=Math.round(svg.getBoundingClientRect().width/canvas.clientWidth*100)+"%";
+  $("#less").disabled=zoom<=.5;
+  $("#more").disabled=zoom>=limit;
+  focusStep();
+}
+charts.forEach((c,i)=>{
+  $("nav").append(makeButton("0"+(i+1)+"  "+c.tab,()=>visit(c.nodes[0].id,true,true)));
+  const page=document.createElement("article");
+  const launch=i===0?`<section><b>Launch after initial setup</b><br>
+    Run each command in a separate terminal from the repository root.
+    <code>uv run python -m uvicorn app.main:app --app-dir services/api --port 8000</code>
+    <code>npm --prefix apps/web run dev</code>
+    Open http://localhost:5173 and choose Analyst. Keep both terminals running.</section>`:"";
+  page.innerHTML=diagram(i)+c.notes.map(([title,body])=>`<p><b>${escapeText(title)}</b>${escapeText(body)}</p>`).join("")+launch+
+    `<footer><span>TerraShield 2.0 &nbsp; / &nbsp; ${c.tab} &nbsp; / &nbsp; Research prototype</span><span>0${i+1} / 04</span></footer>`;
+  $("#paper").append(page);
+});
+$("#step").tabIndex=-1;
+$("#print").onclick=()=>window.print();
+$("#back").onclick=()=>{if(trail.length)visit(trail.pop(),false)};
+$("#restart").onclick=()=>{trail.length=0;visit(charts[current.page].nodes[0].id,false,true)};
+$("#more").onclick=()=>resize(zoom+.25);
+$("#less").onclick=()=>resize(zoom-.25);
+$("#fit").onclick=()=>resize(1);
+$("#save").onclick=()=>{
+  const a=document.createElement("a");
+  a.href=URL.createObjectURL(new Blob([diagram(current.page)],{type:"image/svg+xml"}));
+  a.download="TerraShield-"+charts[current.page].tab.replaceAll(" ","-")+".svg";
+  a.click();
+  setTimeout(()=>URL.revokeObjectURL(a.href),1000);
+};
+visit("web");
+</script>
+</body>
+</html>

@@ -7,6 +7,9 @@ https://github.com/Eurt-labs/TerraShield.git.
 
 ### Added
 
+- Added four interactive, printable flowcharts covering the project, user journey,
+  imagery analysis and recovery monitoring, with an overview in the README.
+
 - Draw a study area on the map, choose date ranges, and run online Sentinel-2 analysis.
   Completed jobs retain imagery, actual acquisitions and coverage even when no case is created.
 

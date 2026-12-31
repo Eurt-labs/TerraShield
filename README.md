@@ -12,6 +12,25 @@
 > `synth-hard-negative-demo`) are **synthetic demonstration data** (`synthetic_demo`)
 > — NOT real satellite imagery.
 
+## Project flowcharts
+
+[View all four charts (PDF)](output/pdf/TerraShield-Flowcharts.pdf) ·
+[Interactive guide (HTML)](docs/flowcharts.html) · [Video walkthrough](#video-walkthrough) ·
+[System architecture](docs/architecture.md)
+
+![TerraShield flow from area selection through imagery analysis, human review, recovery tasks and monitoring, with a path back to case review](docs/project-flow.svg)
+
+Open `docs/flowcharts.html` in a browser after cloning, or use **Download raw file** on
+the [GitHub file page](docs/flowcharts.html) and open the saved copy. The guide works offline.
+Select a step or use **Follow the flow** to explore a decision without changing any project data.
+
+| Chart | What to explore |
+|---|---|
+| 01 · Project | How the web app, FastAPI jobs, local storage and audit trail work together |
+| 02 · User journey | How to run an analysis, inspect imagery, verify a ZIP and submit a case review |
+| 03 · Analysis | Why no matching scenes, poor coverage and zero detected candidates lead to different next steps |
+| 04 · Recovery | How specialists review plans and verify tasks, and how monitoring can lead back to case review |
+
 ## Video walkthrough
 
 Start TerraShield on Windows after [initial setup](#prerequisites), then follow a synthetic

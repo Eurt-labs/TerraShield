@@ -1,0 +1,115 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1080" height="874" viewBox="0 0 1080 874" font-family="Arial, sans-serif" role="img" aria-label="From satellite imagery to recovery" style="height:auto">
+  <title>From satellite imagery to recovery</title>
+  <defs><marker id="arrow0" viewBox="0 0 12 12" refX="10" refY="6" markerWidth="12" markerHeight="12" markerUnits="userSpaceOnUse" orient="auto"><path d="M0 0L12 6L0 12Z" fill="#50786d"/></marker></defs>
+  <rect width="1080" height="874" fill="#f4f8f5"/>
+  <rect width="1080" height="112" fill="#103f38"/>
+  <path d="M727 115 C750 32 882 106 907 -10" fill="none" stroke="#5da58c" stroke-width="1.3" opacity=".45"/><path d="M743 115 C766 32 898 106 923 -10" fill="none" stroke="#5da58c" stroke-width="1.3" opacity=".45"/><path d="M759 115 C782 32 914 106 939 -10" fill="none" stroke="#5da58c" stroke-width="1.3" opacity=".45"/><path d="M775 115 C798 32 930 106 955 -10" fill="none" stroke="#5da58c" stroke-width="1.3" opacity=".45"/><path d="M791 115 C814 32 946 106 971 -10" fill="none" stroke="#5da58c" stroke-width="1.3" opacity=".45"/><path d="M807 115 C830 32 962 106 987 -10" fill="none" stroke="#5da58c" stroke-width="1.3" opacity=".45"/><path d="M823 115 C846 32 978 106 1003 -10" fill="none" stroke="#5da58c" stroke-width="1.3" opacity=".45"/><path d="M839 115 C862 32 994 106 1019 -10" fill="none" stroke="#5da58c" stroke-width="1.3" opacity=".45"/><path d="M855 115 C878 32 1010 106 1035 -10" fill="none" stroke="#5da58c" stroke-width="1.3" opacity=".45"/><path d="M871 115 C894 32 1026 106 1051 -10" fill="none" stroke="#5da58c" stroke-width="1.3" opacity=".45"/>
+  <text x="38" y="27" fill="#b5e8c7" font-size="14" font-weight="700" text-anchor="start" letter-spacing="1.7">TERRASHIELD     /     PROJECT</text>
+  <text x="38" y="65" fill="white" font-size="32" font-weight="700" text-anchor="start" letter-spacing="0">From satellite imagery to recovery</text>
+  <text x="38" y="93" fill="#d2ede2" font-size="18" font-weight="400" text-anchor="start" letter-spacing="0">Follow the arrows from the web app to the next human decision.</text>
+  <text x="1040" y="64" fill="#d8f5cf" font-size="23" font-weight="700" text-anchor="end" letter-spacing="0">01 / 04</text>
+  <g data-from="web"><path d="M328 189 H389" fill="none" stroke="#50786d" stroke-width="2.5" stroke-linejoin="round" marker-end="url(#arrow0)"/></g>
+<g data-from="api"><path d="M685 189 H746" fill="none" stroke="#50786d" stroke-width="2.5" stroke-linejoin="round" marker-end="url(#arrow0)"/></g>
+<g data-from="worker"><path d="M897 239 V264.5 H897 V284" fill="none" stroke="#50786d" stroke-width="2.5" stroke-linejoin="round" marker-end="url(#arrow0)"/></g>
+<g data-from="source"><path d="M752 340 H691" fill="none" stroke="#50786d" stroke-width="2.5" stroke-linejoin="round" marker-end="url(#arrow0)"/></g>
+<g data-from="screen"><path d="M395 340 H334" fill="none" stroke="#50786d" stroke-width="2.5" stroke-linejoin="round" marker-end="url(#arrow0)"/></g>
+<g data-from="queue"><path d="M183 390 V415.5 H183 V435" fill="none" stroke="#50786d" stroke-width="2.5" stroke-linejoin="round" marker-end="url(#arrow0)"/><rect x="135" y="404.5" width="96" height="22" rx="5" fill="#f4f8f5"/><text x="183" y="420.5" fill="#315e54" font-size="15" font-weight="700" text-anchor="middle" letter-spacing="0">Case found</text></g>
+<g data-from="investigate"><path d="M328 491 H389" fill="none" stroke="#50786d" stroke-width="2.5" stroke-linejoin="round" marker-end="url(#arrow0)"/></g>
+<g data-from="rules"><path d="M685 491 H746" fill="none" stroke="#50786d" stroke-width="2.5" stroke-linejoin="round" marker-end="url(#arrow0)"/></g>
+<g data-from="approval"><path d="M897 541 V566.5 H897 V586" fill="none" stroke="#50786d" stroke-width="2.5" stroke-linejoin="round" marker-end="url(#arrow0)"/><rect x="857" y="555.5" width="80" height="22" rx="5" fill="#f4f8f5"/><text x="897" y="571.5" fill="#315e54" font-size="15" font-weight="700" text-anchor="middle" letter-spacing="0">Approved</text></g>
+<g data-from="work"><path d="M752 642 H691" fill="none" stroke="#50786d" stroke-width="2.5" stroke-linejoin="round" marker-end="url(#arrow0)"/></g>
+<g data-from="decision"><path d="M395 642 H334" fill="none" stroke="#50786d" stroke-width="2.5" stroke-linejoin="round" marker-end="url(#arrow0)"/></g>
+<g data-from="decision"><path d="M540 692 V726 H16 V491 H32" fill="none" stroke="#50786d" stroke-width="2.5" stroke-linejoin="round" marker-end="url(#arrow0)"/><rect x="213" y="715" width="104" height="22" rx="5" fill="#f4f8f5"/><text x="265" y="731" fill="#315e54" font-size="15" font-weight="700" text-anchor="middle" letter-spacing="0">Reopen case</text></g>
+  <g transform="translate(183,189)" data-id="web" >
+    <rect x="-145" y="-50" width="290" height="100" rx="13" fill="#074e45" stroke="#074e45" stroke-width="1.6"/>
+
+    <text x="0" y="-21" fill="#b9ecaf" font-size="12.5" font-weight="700" text-anchor="middle" letter-spacing="1.05">01   /   WEB APP</text>
+    <text x="0" y="7" fill="#ffffff" font-size="20" font-weight="700" text-anchor="middle" letter-spacing="0">Choose an area</text>
+    <text x="0" y="32" fill="#e3f5ef" font-size="16" font-weight="400" text-anchor="middle" letter-spacing="0">React · MapLibre · date ranges</text>
+  </g>
+<g transform="translate(540,189)" data-id="api" >
+    <rect x="-145" y="-50" width="290" height="100" rx="13" fill="#ffffff" stroke="#b1cbc1" stroke-width="1.6"/>
+
+    <text x="0" y="-21" fill="#146551" font-size="12.5" font-weight="700" text-anchor="middle" letter-spacing="1.05">02   /   FASTAPI</text>
+    <text x="0" y="7" fill="#113b36" font-size="20" font-weight="700" text-anchor="middle" letter-spacing="0">Check the request</text>
+    <text x="0" y="32" fill="#3d5853" font-size="16" font-weight="400" text-anchor="middle" letter-spacing="0">Role · geometry · limits</text>
+  </g>
+<g transform="translate(897,189)" data-id="worker" >
+    <rect x="-145" y="-50" width="290" height="100" rx="13" fill="#ffffff" stroke="#b1cbc1" stroke-width="1.6"/>
+
+    <text x="0" y="-21" fill="#146551" font-size="12.5" font-weight="700" text-anchor="middle" letter-spacing="1.05">03   /   BACKGROUND JOB</text>
+    <text x="0" y="7" fill="#113b36" font-size="20" font-weight="700" text-anchor="middle" letter-spacing="0">Queue the analysis</text>
+    <text x="0" y="32" fill="#3d5853" font-size="16" font-weight="400" text-anchor="middle" letter-spacing="0">Bounded Python worker pool</text>
+  </g>
+<g transform="translate(897,340)" data-id="source" >
+    <rect x="-145" y="-50" width="290" height="100" rx="13" fill="#e4f2fa" stroke="#93bdd1" stroke-width="1.6"/>
+
+    <text x="0" y="-21" fill="#195a7a" font-size="12.5" font-weight="700" text-anchor="middle" letter-spacing="1.05">04   /   GEOSPATIAL</text>
+    <text x="0" y="7" fill="#133e55" font-size="20" font-weight="700" text-anchor="middle" letter-spacing="0">Read both periods</text>
+    <text x="0" y="32" fill="#32596f" font-size="16" font-weight="400" text-anchor="middle" letter-spacing="0">Local files or Earth Search</text>
+  </g>
+<g transform="translate(540,340)" data-id="screen" >
+    <rect x="-145" y="-50" width="290" height="100" rx="13" fill="#ffffff" stroke="#b1cbc1" stroke-width="1.6"/>
+
+    <text x="0" y="-21" fill="#146551" font-size="12.5" font-weight="700" text-anchor="middle" letter-spacing="1.05">05   /   ANALYSIS</text>
+    <text x="0" y="7" fill="#113b36" font-size="20" font-weight="700" text-anchor="middle" letter-spacing="0">Screen for change</text>
+    <text x="0" y="32" fill="#3d5853" font-size="16" font-weight="400" text-anchor="middle" letter-spacing="0">20 m grid · spectral thresholds</text>
+  </g>
+<g transform="translate(183,340)" data-id="queue" >
+    <rect x="-145" y="-50" width="290" height="100" rx="13" fill="#e4f2fa" stroke="#93bdd1" stroke-width="1.6"/>
+
+    <text x="0" y="-21" fill="#195a7a" font-size="12.5" font-weight="700" text-anchor="middle" letter-spacing="1.05">06   /   RESULTS</text>
+    <text x="0" y="7" fill="#133e55" font-size="20" font-weight="700" text-anchor="middle" letter-spacing="0">Show imagery and cases</text>
+    <text x="0" y="32" fill="#32596f" font-size="16" font-weight="400" text-anchor="middle" letter-spacing="0">Zero or more candidates</text>
+  </g>
+<g transform="translate(183,491)" data-id="investigate" >
+    <rect x="-145" y="-50" width="290" height="100" rx="13" fill="#fff5ca" stroke="#d2aa38" stroke-width="1.6"/>
+<path d="M-124 -33 l7 7 -7 7 -7 -7Z" fill="#785200"/>
+    <text x="0" y="-21" fill="#785200" font-size="12.5" font-weight="700" text-anchor="middle" letter-spacing="1.05">07   /   HUMAN REVIEW</text>
+    <text x="0" y="7" fill="#523e0c" font-size="20" font-weight="700" text-anchor="middle" letter-spacing="0">Assess the evidence</text>
+    <text x="0" y="32" fill="#695117" font-size="16" font-weight="400" text-anchor="middle" letter-spacing="0">Review · export · verify ZIP</text>
+  </g>
+<g transform="translate(540,491)" data-id="rules" >
+    <rect x="-145" y="-50" width="290" height="100" rx="13" fill="#ffffff" stroke="#b1cbc1" stroke-width="1.6"/>
+
+    <text x="0" y="-21" fill="#146551" font-size="12.5" font-weight="700" text-anchor="middle" letter-spacing="1.05">08   /   RESTORATION</text>
+    <text x="0" y="7" fill="#113b36" font-size="20" font-weight="700" text-anchor="middle" letter-spacing="0">Assess possible actions</text>
+    <text x="0" y="32" fill="#3d5853" font-size="16" font-weight="400" text-anchor="middle" letter-spacing="0">Eligibility · sources · ranking</text>
+  </g>
+<g transform="translate(897,491)" data-id="approval" >
+    <rect x="-145" y="-50" width="290" height="100" rx="13" fill="#fff5ca" stroke="#d2aa38" stroke-width="1.6"/>
+<path d="M-124 -33 l7 7 -7 7 -7 -7Z" fill="#785200"/>
+    <text x="0" y="-21" fill="#785200" font-size="12.5" font-weight="700" text-anchor="middle" letter-spacing="1.05">09   /   SPECIALIST</text>
+    <text x="0" y="7" fill="#523e0c" font-size="20" font-weight="700" text-anchor="middle" letter-spacing="0">Review the draft plan</text>
+    <text x="0" y="32" fill="#695117" font-size="16" font-weight="400" text-anchor="middle" letter-spacing="0">Approve · request edits · reject</text>
+  </g>
+<g transform="translate(897,642)" data-id="work" >
+    <rect x="-145" y="-50" width="290" height="100" rx="13" fill="#ffffff" stroke="#b1cbc1" stroke-width="1.6"/>
+
+    <text x="0" y="-21" fill="#146551" font-size="12.5" font-weight="700" text-anchor="middle" letter-spacing="1.05">10   /   RECOVERY</text>
+    <text x="0" y="7" fill="#113b36" font-size="20" font-weight="700" text-anchor="middle" letter-spacing="0">Track tasks and trends</text>
+    <text x="0" y="32" fill="#3d5853" font-size="16" font-weight="400" text-anchor="middle" letter-spacing="0">Work records · observations</text>
+  </g>
+<g transform="translate(540,642)" data-id="decision" >
+    <rect x="-145" y="-50" width="290" height="100" rx="13" fill="#fff5ca" stroke="#d2aa38" stroke-width="1.6"/>
+<path d="M-124 -33 l7 7 -7 7 -7 -7Z" fill="#785200"/>
+    <text x="0" y="-21" fill="#785200" font-size="12.5" font-weight="700" text-anchor="middle" letter-spacing="1.05">11   /   MONITORING</text>
+    <text x="0" y="7" fill="#523e0c" font-size="20" font-weight="700" text-anchor="middle" letter-spacing="0">Review progress</text>
+    <text x="0" y="32" fill="#695117" font-size="16" font-weight="400" text-anchor="middle" letter-spacing="0">Continue · revise · reopen</text>
+  </g>
+<g transform="translate(183,642)" data-id="done" >
+    <rect x="-145" y="-50" width="290" height="100" rx="13" fill="#d5f3df" stroke="#76b493" stroke-width="1.6"/>
+
+    <text x="0" y="-21" fill="#075841" font-size="12.5" font-weight="700" text-anchor="middle" letter-spacing="1.05">12   /   VERIFIED CRITERIA</text>
+    <text x="0" y="7" fill="#093d32" font-size="20" font-weight="700" text-anchor="middle" letter-spacing="0">Complete monitoring</text>
+    <text x="0" y="32" fill="#245943" font-size="16" font-weight="400" text-anchor="middle" letter-spacing="0">Keep the case history</text>
+  </g>
+  <rect x="38" y="750" width="1004" height="102" rx="14" fill="#dcebe4"/>
+    <text x="60" y="777" fill="#235549" font-size="13" font-weight="700" text-anchor="start" letter-spacing="1.2">SHARED STORAGE AND AUDIT</text>
+    <text x="60" y="807" fill="#113b36" font-size="18" font-weight="700" text-anchor="start" letter-spacing="0">SQLite · WAL mode</text>
+    <text x="60" y="831" fill="#35574d" font-size="16" font-weight="400" text-anchor="start" letter-spacing="0">Jobs, case revisions, plans and tasks</text>
+    <text x="403" y="807" fill="#113b36" font-size="18" font-weight="700" text-anchor="start" letter-spacing="0">Local files</text>
+    <text x="403" y="831" fill="#35574d" font-size="16" font-weight="400" text-anchor="start" letter-spacing="0">Previews, polygons and evidence ZIPs</text>
+    <text x="763" y="807" fill="#113b36" font-size="18" font-weight="700" text-anchor="start" letter-spacing="0">Audit trail</text>
+    <text x="763" y="831" fill="#35574d" font-size="16" font-weight="400" text-anchor="start" letter-spacing="0">Append-only, hash-linked events</text>
+</svg>

@@ -1,5 +1,19 @@
 # TerraShield 2.0 — System Architecture
 
+Follow the [project overview](project-flow.svg), [printable charts](../output/pdf/TerraShield-Flowcharts.pdf)
+or [interactive guide](flowcharts.html) alongside the implementation.
+
+| Chart | Implementation |
+|---|---|
+| Project | [API routes](../services/api/app/api/routes.py), [job runner](../services/api/app/jobs/runner.py), [SQLite repository](../services/api/app/repositories/db.py) |
+| User journey | [Web screens](../apps/web/src/features/), [Singrauli browser walkthrough](../scripts/smoke_singrauli_browser.py) |
+| Analysis | [Processing pipeline](../services/api/app/services/pipeline.py), [screening thresholds](../configs/thresholds.yaml), [baseline adapters](../ml/infer/) |
+| Recovery | [Role and transition rules](../services/api/app/domain/workflows.py), [recommendations](../restoration/recommendation/service.py), [monitoring checks](../restoration/monitoring/checks.py) |
+
+Edit the nodes and connections in `flowcharts.html` to update the diagrams. Open the file
+locally, select **Project** and use **Save SVG** for the README overview. Use **Print all
+four charts** with A4 paper and browser headers and footers turned off to refresh the PDF.
+
 ## Architectural Style
 TerraShield is implemented as a **modular monolith** prioritizing reproducibility,
 strict domain separation, and zero-credential offline demonstration, while preserving
@@ -17,7 +31,8 @@ flowchart TD
     PIPE --> ML["ml/ (MineSegmentation Interface -> Spectral Baseline)"]
     API --> EV["evidence/ (Canonical Manifest, SHA-256, PDF/HTML, Audit Chain)"]
     API --> REST["restoration/ (Impact, Rules, Gates, BM25, MCDA, Plans, Monitoring)"]
-    GEO --> DATA["data/demo/ (synthetic_demo GeoTIFFs) | data/raw/ (ignored)"]
+    GEO --> DATA["Local manifest (synthetic fixtures and public Singrauli clips)"]
+    GEO --> STAC["Earth Search STAC (online Sentinel-2 discovery and clipped reads)"]
 ```
 
 ## Module Boundaries & Data Flow
@@ -40,7 +55,7 @@ flowchart TD
    `synthetic`, `not_applicable`), enforces deterministic hard eligibility gates *before* rule ranking,
    cites registered sources only, applies configurable MCDA scoring, drafts recovery plans/tasks, and
    checks monitoring comparability and recurrence.
-7. **Persistence & API (`services/api/`)**: Exposes 32 typed OpenAPI paths with consistent
+7. **Persistence & API (`services/api/`)**: Exposes 35 typed OpenAPI paths with consistent
    `ErrorEnvelope`, request IDs, optimistic concurrency (`expected_revision` -> HTTP 409), and role checks.
 
 ## Strict Separation of Concerns
